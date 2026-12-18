@@ -5,6 +5,7 @@ import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { REGIONAL_ZONES, ETHIOPIAN_REGIONS, getZonesForRegion } from '../../data/zones';
 import { RegionZoneSelector } from '../Common/RegionZoneSelector';
+import { PWAInstallButton } from '../Common/PWAInstallButton';
 import {
   evaluatePasswordStrength,
   generateStrongPassword,
@@ -577,6 +578,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     <div className="min-h-screen bg-slate-100 dark:bg-black text-slate-900 dark:text-zinc-100 transition-colors duration-200 flex flex-col items-center justify-center p-4 sm:p-6 lg:p-8 font-['Poppins',sans-serif] selection:bg-slate-900 selection:text-white dark:selection:bg-white dark:selection:text-black">
       {/* Top Header Theme & Language Switcher Bar */}
       <div className="w-full max-w-5xl flex items-center justify-end mb-4 space-x-2.5">
+        <PWAInstallButton />
+
         {/* Language Switcher */}
         <button
           onClick={toggleLanguage}

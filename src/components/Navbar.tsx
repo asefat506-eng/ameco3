@@ -4,6 +4,7 @@ import { AmecoLogo } from './AmecoLogo.tsx';
 import { useTheme } from '../context/ThemeContext.tsx';
 import { useLanguage } from '../context/LanguageContext.tsx';
 import { NotificationDropdown } from './NotificationDropdown.tsx';
+import { PWAInstallButton } from './Common/PWAInstallButton.tsx';
 import {
   Bell,
   LogOut,
@@ -165,6 +166,8 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           {/* Right Action Tools & Profile Badge */}
           <div className="flex items-center space-x-2 sm:space-x-2.5">
+            <PWAInstallButton />
+
             {/* Language Switcher Button */}
             <button
               id="btn-language-switcher"
