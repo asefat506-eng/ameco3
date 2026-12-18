@@ -1,19 +1,4 @@
 import {
-  getMongoDb,
-  isMongoConnected,
-  getUsersCollection,
-  getReportsCollection,
-  getMessagesCollection,
-  getAuditLogsCollection,
-  getNotificationsCollection,
-  getDepartmentsCollection,
-  getTrendingNewsCollection,
-  getChannelsCollection,
-  getReportMediaCollection,
-  MONGODB_URI,
-  MONGODB_DB_NAME,
-} from './mongodb.ts';
-import {
   isPostgresAvailable,
   initializePostgresTables,
   pgGetAllUsers,
@@ -68,7 +53,7 @@ import {
   ChannelVerificationStatus,
   MediaVerificationStatus,
 } from '../types.ts';
-import { hashPassword, isBcryptHash, sanitizeUser, sanitizeUsers } from '../utils/authSecurity.ts';
+import { hashPassword, isBcryptHash } from '../utils/authSecurity.ts';
 
 // In-memory runtime cache for instantaneous response and offline fallback
 let memoryUsers: UserProfile[] = JSON.parse(JSON.stringify(INITIAL_USERS));
@@ -110,19 +95,19 @@ async function getHashedDefaultPasswordForUser(user: Partial<UserProfile>): Prom
 }
 
 /**
- * Seed MongoDB with initial datasets if collections are empty and migrate any plain-text passwords
+ * Seed PostgreSQL with initial datasets if tables are empty and pre-hash in-memory user passwords
  */
 export async function seedDatabaseIfEmpty(): Promise<void> {
   if (isDatabaseInitialized) return;
   isDatabaseInitialized = true;
 
-  // 1. Check and Seed PostgreSQL (Neon Cloud)
+  // 1. Check and Seed PostgreSQL
   if (isPostgresAvailable()) {
     try {
       await initializePostgresTables();
       const existingPgUsers = await pgGetAllUsers();
       if (!existingPgUsers || existingPgUsers.length === 0) {
-        console.log('[PostgreSQL] Seeding initial datasets into Cloud PostgreSQL (Neon)...');
+        console.log('[PostgreSQL] Seeding initial datasets into PostgreSQL...');
         for (const u of INITIAL_USERS) {
           const hashedPassword = await getHashedDefaultPasswordForUser(u);
           await pgUpsertUser({
@@ -145,148 +130,24 @@ export async function seedDatabaseIfEmpty(): Promise<void> {
         for (const m of INITIAL_REPORT_MEDIA) {
           await pgUpsertReportMedia(m);
         }
-        console.log('[PostgreSQL] Successfully seeded Neon PostgreSQL database!');
+        console.log('[PostgreSQL] Successfully seeded PostgreSQL database!');
       } else {
-        console.log(`[PostgreSQL] Neon Cloud database active with ${existingPgUsers.length} users.`);
+        console.log(`[PostgreSQL] Database active with ${existingPgUsers.length} users.`);
       }
     } catch (pgErr: any) {
       console.warn('[PostgreSQL] Seeding notice:', pgErr.message);
     }
+  } else {
+    console.log('ℹ️ [DB] PostgreSQL is not configured. Running with active in-memory store.');
   }
 
-  try {
-    const mongoDb = await getMongoDb();
-    if (!mongoDb) {
-      if (!isPostgresAvailable()) {
-        console.log('ℹ️ [DB] Running with active memory store (MongoDB ready at ' + MONGODB_URI + ')');
-      }
-      // Pre-hash in-memory users as well
-      for (const u of memoryUsers) {
-        if (u.password && !isBcryptHash(u.password)) {
-          u.password = await hashPassword(u.password);
-        } else if (!u.password) {
-          u.password = await getHashedDefaultPasswordForUser(u);
-        }
-      }
-      return;
+  // Pre-hash in-memory fallback users
+  for (const u of memoryUsers) {
+    if (u.password && !isBcryptHash(u.password)) {
+      u.password = await hashPassword(u.password);
+    } else if (!u.password) {
+      u.password = await getHashedDefaultPasswordForUser(u);
     }
-
-    console.log(`[MongoDB] Checking collections in database "${MONGODB_DB_NAME}"...`);
-
-    // 1. Seed & Migrate Users Collection
-    const usersCol = await getUsersCollection();
-    if (usersCol) {
-      const userCount = await usersCol.countDocuments({});
-      if (userCount === 0) {
-        console.log(`[MongoDB] Seeding initial users with secure bcrypt hashed passwords into collection...`);
-        const usersToInsert = await Promise.all(
-          INITIAL_USERS.map(async (u) => {
-            const hashedPassword = await getHashedDefaultPasswordForUser(u);
-            return {
-              ...u,
-              userId: u.userId || u.id,
-              password: hashedPassword,
-              createdAt: u.createdAt || new Date().toISOString(),
-              updatedAt: u.updatedAt || new Date().toISOString(),
-            };
-          })
-        );
-        await usersCol.insertMany(usersToInsert as any);
-      } else {
-        // A. Sync any missing initial users
-        for (const u of INITIAL_USERS) {
-          const exists = await usersCol.findOne({
-            $or: [{ id: u.id }, { email: u.email.toLowerCase() }],
-          });
-          if (!exists) {
-            const hashedPassword = await getHashedDefaultPasswordForUser(u);
-            await usersCol.insertOne({
-              ...u,
-              userId: u.userId || u.id,
-              password: hashedPassword,
-              createdAt: u.createdAt || new Date().toISOString(),
-              updatedAt: u.updatedAt || new Date().toISOString(),
-            } as any);
-          }
-        }
-
-        // B. AUTOMATIC PASSWORD MIGRATION: Find any legacy plain-text passwords and hash them with bcrypt
-        const allDbUsers = await usersCol.find({}).toArray();
-        let migratedCount = 0;
-        for (const doc of allDbUsers) {
-          if (doc.password && !isBcryptHash(doc.password)) {
-            const hashedPassword = await hashPassword(doc.password);
-            await usersCol.updateOne(
-              { _id: doc._id },
-              { $set: { password: hashedPassword, updatedAt: new Date().toISOString() } }
-            );
-            migratedCount++;
-            console.log(`[Security Migration] Converted plain-text password to bcrypt hash for user: ${doc.id} (${doc.email})`);
-          } else if (!doc.password) {
-            const hashedPassword = await getHashedDefaultPasswordForUser(doc);
-            await usersCol.updateOne(
-              { _id: doc._id },
-              { $set: { password: hashedPassword, updatedAt: new Date().toISOString() } }
-            );
-          }
-        }
-        if (migratedCount > 0) {
-          console.log(`[Security Migration] Successfully migrated ${migratedCount} plain-text password(s) to bcrypt hashes.`);
-        }
-      }
-    }
-
-    // 2. Seed Departments Collection
-    const deptsCol = await getDepartmentsCollection();
-    if (deptsCol) {
-      const deptCount = await deptsCol.countDocuments({});
-      if (deptCount === 0) {
-        console.log(`[MongoDB] Seeding initial departments into collection...`);
-        await deptsCol.insertMany(INITIAL_DEPARTMENTS as any);
-      }
-    }
-
-    // 3. Seed Trending News Collection
-    const newsCol = await getTrendingNewsCollection();
-    if (newsCol) {
-      const newsCount = await newsCol.countDocuments({});
-      if (newsCount === 0) {
-        console.log(`[MongoDB] Seeding initial trending news into collection...`);
-        await newsCol.insertMany(INITIAL_TRENDING_NEWS as any);
-      }
-    }
-
-    // 4. Seed Social Channels Collection
-    const channelsCol = await getChannelsCollection();
-    if (channelsCol) {
-      const chanCount = await channelsCol.countDocuments({});
-      if (chanCount === 0) {
-        console.log(`[MongoDB] Seeding initial verified social channels into collection...`);
-        await channelsCol.insertMany(INITIAL_CHANNELS as any);
-      }
-    }
-
-    // 5. Seed Report Media Collection
-    const mediaCol = await getReportMediaCollection();
-    if (mediaCol) {
-      const mediaCount = await mediaCol.countDocuments({});
-      if (mediaCount === 0) {
-        console.log(`[MongoDB] Seeding initial report media into collection...`);
-        await mediaCol.insertMany(INITIAL_REPORT_MEDIA as any);
-      }
-    }
-
-    // 6. Clean demo reports from reports collection if any
-    const reportsCol = await getReportsCollection();
-    if (reportsCol) {
-      await reportsCol.deleteMany({
-        id: { $in: ['AMECO-2026-8941', 'AMECO-2026-8942', 'AMECO-2026-8943', 'AMECO-2026-8944'] },
-      });
-    }
-
-    console.log(`[MongoDB] Database initialized and synchronized successfully.`);
-  } catch (error: any) {
-    console.warn('[MongoDB] Database seeding notice:', error.message);
   }
 }
 
@@ -306,28 +167,6 @@ export async function getAllUsers(): Promise<UserProfile[]> {
     }
   }
 
-  try {
-    const col = await getUsersCollection();
-    if (col) {
-      const docs = await col.find({}).toArray();
-      if (docs && docs.length > 0) {
-        const mappedUsers: UserProfile[] = docs.map((doc: any) => {
-          const { _id, ...cleanUser } = doc;
-          return {
-            ...cleanUser,
-            userId: cleanUser.userId || cleanUser.id,
-            status: cleanUser.status || 'active',
-            reputationScore: cleanUser.reputationScore ?? 100,
-            verified: cleanUser.verified ?? true,
-          };
-        });
-        memoryUsers = mappedUsers;
-        return mappedUsers;
-      }
-    }
-  } catch (err: any) {
-    console.warn('[MongoDB] Error fetching users from MongoDB:', err.message);
-  }
   return [...memoryUsers];
 }
 
@@ -375,25 +214,6 @@ export async function upsertUser(user: UserProfile): Promise<UserProfile> {
     }
   }
 
-  // Persist to MongoDB
-  try {
-    const col = await getUsersCollection();
-    if (col) {
-      await col.updateOne(
-        {
-          $or: [
-            { id: normalizedUser.id },
-            { email: (normalizedUser.email || '').toLowerCase() },
-          ],
-        },
-        { $set: normalizedUser },
-        { upsert: true }
-      );
-    }
-  } catch (err: any) {
-    console.warn('[MongoDB] Could not persist user to MongoDB:', err.message);
-  }
-
   return normalizedUser;
 }
 
@@ -415,17 +235,6 @@ export async function updateUserStatus(
     }
   }
 
-  try {
-    const col = await getUsersCollection();
-    if (col) {
-      await col.updateOne(
-        { $or: [{ id: userId }, { userId }] },
-        { $set: { status, updatedAt: new Date().toISOString() } }
-      );
-    }
-  } catch (err: any) {
-    console.warn('[MongoDB] Could not update user status in MongoDB:', err.message);
-  }
 }
 
 export async function deleteUser(userId: string): Promise<void> {
@@ -437,15 +246,6 @@ export async function deleteUser(userId: string): Promise<void> {
     } catch (pgErr: any) {
       console.warn('[PostgreSQL] Could not delete user from PostgreSQL:', pgErr.message);
     }
-  }
-
-  try {
-    const col = await getUsersCollection();
-    if (col) {
-      await col.deleteOne({ $or: [{ id: userId }, { userId }] });
-    }
-  } catch (err: any) {
-    console.warn('[MongoDB] Could not delete user from MongoDB:', err.message);
   }
 }
 
@@ -467,32 +267,6 @@ export async function getAllReports(): Promise<ReportItem[]> {
     }
   }
 
-  try {
-    const col = await getReportsCollection();
-    if (col) {
-      const docs = await col.find({}).sort({ createdAt: -1 }).toArray();
-      if (docs && docs.length > 0) {
-        const mappedReports: ReportItem[] = docs.map((doc: any) => {
-          const { _id, ...cleanReport } = doc;
-          return {
-            ...cleanReport,
-            type: (cleanReport.type || 'tipoff') as ReportItem['type'],
-            region: cleanReport.region || 'Amhara',
-            zone: cleanReport.zone || '',
-            status: cleanReport.status || 'Received',
-            priority: cleanReport.priority || 'Medium',
-            trackingCode: cleanReport.trackingCode || cleanReport.id,
-            evidence: cleanReport.evidence || [],
-            publicStatusUpdates: cleanReport.publicStatusUpdates || [],
-          };
-        });
-        memoryReports = mappedReports;
-        return mappedReports;
-      }
-    }
-  } catch (err: any) {
-    console.warn('[MongoDB] Error fetching reports from MongoDB:', err.message);
-  }
   return [...memoryReports].sort(
     (a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
   );
@@ -527,16 +301,6 @@ export async function upsertReport(report: ReportItem): Promise<ReportItem> {
     }
   }
 
-  // Persist to MongoDB
-  try {
-    const col = await getReportsCollection();
-    if (col) {
-      await col.updateOne({ id: normalized.id }, { $set: normalized }, { upsert: true });
-    }
-  } catch (err: any) {
-    console.warn('[MongoDB] Could not upsert report to MongoDB:', err.message);
-  }
-
   return normalized;
 }
 
@@ -549,15 +313,6 @@ export async function deleteReport(reportId: string): Promise<void> {
     } catch (pgErr: any) {
       console.warn('[PostgreSQL] Could not delete report from PostgreSQL:', pgErr.message);
     }
-  }
-
-  try {
-    const col = await getReportsCollection();
-    if (col) {
-      await col.deleteOne({ id: reportId });
-    }
-  } catch (err: any) {
-    console.warn('[MongoDB] Could not delete report from MongoDB:', err.message);
   }
 }
 
@@ -577,22 +332,6 @@ export async function getAllMessages(): Promise<Message[]> {
     }
   }
 
-  try {
-    const col = await getMessagesCollection();
-    if (col) {
-      const docs = await col.find({}).sort({ timestamp: 1 }).toArray();
-      if (docs && docs.length > 0) {
-        const mapped = docs.map((d: any) => {
-          const { _id, ...clean } = d;
-          return clean as Message;
-        });
-        memoryMessages = mapped;
-        return mapped;
-      }
-    }
-  } catch (err: any) {
-    console.warn('[MongoDB] Error fetching messages from MongoDB:', err.message);
-  }
   return [...memoryMessages];
 }
 
@@ -607,14 +346,6 @@ export async function createMessage(msg: Message): Promise<Message> {
     }
   }
 
-  try {
-    const col = await getMessagesCollection();
-    if (col) {
-      await col.updateOne({ id: msg.id }, { $set: msg }, { upsert: true });
-    }
-  } catch (err: any) {
-    console.warn('[MongoDB] Could not save message to MongoDB:', err.message);
-  }
   return msg;
 }
 
@@ -634,22 +365,6 @@ export async function getAllAuditLogs(): Promise<AuditLogEntry[]> {
     }
   }
 
-  try {
-    const col = await getAuditLogsCollection();
-    if (col) {
-      const docs = await col.find({}).sort({ timestamp: -1 }).toArray();
-      if (docs && docs.length > 0) {
-        const mapped = docs.map((d: any) => {
-          const { _id, ...clean } = d;
-          return clean as AuditLogEntry;
-        });
-        memoryAuditLogs = mapped;
-        return mapped;
-      }
-    }
-  } catch (err: any) {
-    console.warn('[MongoDB] Error fetching audit logs from MongoDB:', err.message);
-  }
   return [...memoryAuditLogs];
 }
 
@@ -664,14 +379,6 @@ export async function createAuditLog(log: AuditLogEntry): Promise<AuditLogEntry>
     }
   }
 
-  try {
-    const col = await getAuditLogsCollection();
-    if (col) {
-      await col.insertOne(log as any);
-    }
-  } catch (err: any) {
-    console.warn('[MongoDB] Could not save audit log to MongoDB:', err.message);
-  }
   return log;
 }
 
@@ -691,22 +398,6 @@ export async function getAllNotifications(): Promise<NotificationItem[]> {
     }
   }
 
-  try {
-    const col = await getNotificationsCollection();
-    if (col) {
-      const docs = await col.find({}).sort({ timestamp: -1 }).toArray();
-      if (docs && docs.length > 0) {
-        const mapped = docs.map((d: any) => {
-          const { _id, ...clean } = d;
-          return clean as NotificationItem;
-        });
-        memoryNotifications = mapped;
-        return mapped;
-      }
-    }
-  } catch (err: any) {
-    console.warn('[MongoDB] Error fetching notifications from MongoDB:', err.message);
-  }
   return [...memoryNotifications];
 }
 
@@ -721,14 +412,6 @@ export async function createNotification(notif: NotificationItem): Promise<Notif
     }
   }
 
-  try {
-    const col = await getNotificationsCollection();
-    if (col) {
-      await col.updateOne({ id: notif.id }, { $set: notif }, { upsert: true });
-    }
-  } catch (err: any) {
-    console.warn('[MongoDB] Could not save notification to MongoDB:', err.message);
-  }
   return notif;
 }
 
@@ -742,15 +425,6 @@ export async function markNotificationAsRead(id: string): Promise<void> {
     } catch (pgErr: any) {
       console.warn('[PostgreSQL] Could not mark notification as read in PostgreSQL:', pgErr.message);
     }
-  }
-
-  try {
-    const col = await getNotificationsCollection();
-    if (col) {
-      await col.updateOne({ id }, { $set: { read: true } });
-    }
-  } catch (err: any) {
-    console.warn('[MongoDB] Could not mark notification as read in MongoDB:', err.message);
   }
 }
 
@@ -766,15 +440,6 @@ export async function markAllNotificationsAsRead(userId: string): Promise<void> 
       console.warn('[PostgreSQL] Could not mark all notifications as read in PostgreSQL:', pgErr.message);
     }
   }
-
-  try {
-    const col = await getNotificationsCollection();
-    if (col) {
-      await col.updateMany({ userId }, { $set: { read: true } });
-    }
-  } catch (err: any) {
-    console.warn('[MongoDB] Could not mark all notifications read in MongoDB:', err.message);
-  }
 }
 
 export async function deleteNotificationById(id: string): Promise<void> {
@@ -786,15 +451,6 @@ export async function deleteNotificationById(id: string): Promise<void> {
     } catch (pgErr: any) {
       console.warn('[PostgreSQL] Could not delete notification in PostgreSQL:', pgErr.message);
     }
-  }
-
-  try {
-    const col = await getNotificationsCollection();
-    if (col) {
-      await col.deleteOne({ id });
-    }
-  } catch (err: any) {
-    console.warn('[MongoDB] Could not delete notification in MongoDB:', err.message);
   }
 }
 
@@ -814,22 +470,6 @@ export async function getAllDepartments(): Promise<Department[]> {
     }
   }
 
-  try {
-    const col = await getDepartmentsCollection();
-    if (col) {
-      const docs = await col.find({}).toArray();
-      if (docs && docs.length > 0) {
-        const mapped = docs.map((d: any) => {
-          const { _id, ...clean } = d;
-          return clean as Department;
-        });
-        memoryDepartments = mapped;
-        return mapped;
-      }
-    }
-  } catch (err: any) {
-    console.warn('[MongoDB] Error fetching departments from MongoDB:', err.message);
-  }
   return [...memoryDepartments];
 }
 
@@ -849,14 +489,6 @@ export async function createDepartment(dept: Department): Promise<Department> {
     }
   }
 
-  try {
-    const col = await getDepartmentsCollection();
-    if (col) {
-      await col.updateOne({ id: dept.id }, { $set: dept }, { upsert: true });
-    }
-  } catch (err: any) {
-    console.warn('[MongoDB] Could not save department to MongoDB:', err.message);
-  }
   return dept;
 }
 
@@ -869,15 +501,6 @@ export async function deleteDepartment(deptId: string): Promise<void> {
     } catch (pgErr: any) {
       console.warn('[PostgreSQL] Could not delete department from PostgreSQL:', pgErr.message);
     }
-  }
-
-  try {
-    const col = await getDepartmentsCollection();
-    if (col) {
-      await col.deleteOne({ id: deptId });
-    }
-  } catch (err: any) {
-    console.warn('[MongoDB] Could not delete department from MongoDB:', err.message);
   }
 }
 
@@ -899,22 +522,6 @@ export async function getAllTrendingNews(): Promise<TrendingNewsItem[]> {
     }
   }
 
-  try {
-    const col = await getTrendingNewsCollection();
-    if (col) {
-      const docs = await col.find({}).sort({ publishedAt: -1 }).toArray();
-      if (docs && docs.length > 0) {
-        const mapped = docs.map((n: any) => {
-          const { _id, ...clean } = n;
-          return clean as TrendingNewsItem;
-        });
-        memoryTrendingNews = mapped;
-        return mapped;
-      }
-    }
-  } catch (err: any) {
-    console.warn('[MongoDB] Error fetching trending news from MongoDB:', err.message);
-  }
   return [...memoryTrendingNews].sort(
     (a, b) => new Date(b.publishedAt || 0).getTime() - new Date(a.publishedAt || 0).getTime()
   );
@@ -931,14 +538,6 @@ export async function createTrendingNews(item: TrendingNewsItem): Promise<Trendi
     }
   }
 
-  try {
-    const col = await getTrendingNewsCollection();
-    if (col) {
-      await col.updateOne({ id: item.id }, { $set: item }, { upsert: true });
-    }
-  } catch (err: any) {
-    console.warn('[MongoDB] Could not save trending news to MongoDB:', err.message);
-  }
   return item;
 }
 
@@ -958,22 +557,6 @@ export async function getAllChannels(): Promise<InstitutionSocialChannel[]> {
     }
   }
 
-  try {
-    const col = await getChannelsCollection();
-    if (col) {
-      const docs = await col.find({}).toArray();
-      if (docs && docs.length > 0) {
-        const mapped = docs.map((c: any) => {
-          const { _id, ...clean } = c;
-          return clean as InstitutionSocialChannel;
-        });
-        memoryChannels = mapped;
-        return mapped;
-      }
-    }
-  } catch (err: any) {
-    console.warn('[MongoDB] Error fetching channels from MongoDB:', err.message);
-  }
   return [...memoryChannels];
 }
 
@@ -1003,14 +586,6 @@ export async function upsertChannel(channel: InstitutionSocialChannel): Promise<
     }
   }
 
-  try {
-    const col = await getChannelsCollection();
-    if (col) {
-      await col.updateOne({ id: updatedChannel.id }, { $set: updatedChannel }, { upsert: true });
-    }
-  } catch (err: any) {
-    console.warn('[MongoDB] Could not upsert channel to MongoDB:', err.message);
-  }
   return updatedChannel;
 }
 
@@ -1045,26 +620,6 @@ export async function updateChannelStatus(
     }
   }
 
-  try {
-    const col = await getChannelsCollection();
-    if (col) {
-      await col.updateOne(
-        { id },
-        {
-          $set: {
-            verificationStatus: status,
-            verifiedBy: status === 'Verified' ? verifiedBy || 'Administrator' : undefined,
-            verifiedAt: status === 'Verified' ? now.split('T')[0] : undefined,
-            rejectionReason: status === 'Rejected' ? reason : undefined,
-            updatedAt: now,
-          },
-        }
-      );
-    }
-  } catch (err: any) {
-    console.warn('[MongoDB] Could not update channel status in MongoDB:', err.message);
-  }
-
   return updatedChannel;
 }
 
@@ -1079,14 +634,6 @@ export async function deleteChannel(id: string): Promise<boolean> {
     }
   }
 
-  try {
-    const col = await getChannelsCollection();
-    if (col) {
-      await col.deleteOne({ id });
-    }
-  } catch (err: any) {
-    console.warn('[MongoDB] Could not delete channel from MongoDB:', err.message);
-  }
   return true;
 }
 
@@ -1106,22 +653,6 @@ export async function getAllReportMedia(): Promise<ReportMedia[]> {
     }
   }
 
-  try {
-    const col = await getReportMediaCollection();
-    if (col) {
-      const docs = await col.find({}).toArray();
-      if (docs && docs.length > 0) {
-        const mapped = docs.map((m: any) => {
-          const { _id, ...clean } = m;
-          return clean as ReportMedia;
-        });
-        memoryReportMedia = mapped;
-        return mapped;
-      }
-    }
-  } catch (err: any) {
-    console.warn('[MongoDB] Error fetching report media from MongoDB:', err.message);
-  }
   return [...memoryReportMedia];
 }
 
@@ -1165,15 +696,6 @@ export async function upsertReportMedia(media: ReportMedia): Promise<ReportMedia
     }
   }
 
-  try {
-    const col = await getReportMediaCollection();
-    if (col) {
-      await col.updateOne({ id: normalizedMedia.id }, { $set: normalizedMedia }, { upsert: true });
-    }
-  } catch (err: any) {
-    console.warn('[MongoDB] Could not upsert report media to MongoDB:', err.message);
-  }
-
   return normalizedMedia;
 }
 
@@ -1207,26 +729,6 @@ export async function updateReportMediaStatus(
     }
   }
 
-  try {
-    const col = await getReportMediaCollection();
-    if (col) {
-      await col.updateOne(
-        { id },
-        {
-          $set: {
-            verificationStatus: status,
-            verifiedBy: status === 'Verified' ? verifiedBy || 'Administrator' : undefined,
-            verifiedAt: status === 'Verified' ? now.split('T')[0] : undefined,
-            verificationNote: status === 'Rejected' ? reason || 'Rejected by Administrator' : undefined,
-            updatedAt: now,
-          },
-        }
-      );
-    }
-  } catch (err: any) {
-    console.warn('[MongoDB] Could not update report media status in MongoDB:', err.message);
-  }
-
   return updatedMedia;
 }
 
@@ -1247,16 +749,6 @@ export async function setPrimaryReportMedia(reportId: string, mediaId: string): 
     }
   }
 
-  try {
-    const col = await getReportMediaCollection();
-    if (col) {
-      await col.updateMany({ reportId }, { $set: { isPrimary: false } });
-      await col.updateOne({ id: mediaId }, { $set: { isPrimary: true } });
-    }
-  } catch (err: any) {
-    console.warn('[MongoDB] Could not set primary report media in MongoDB:', err.message);
-  }
-
   return true;
 }
 
@@ -1271,14 +763,6 @@ export async function deleteReportMedia(id: string): Promise<boolean> {
     }
   }
 
-  try {
-    const col = await getReportMediaCollection();
-    if (col) {
-      await col.deleteOne({ id });
-    }
-  } catch (err: any) {
-    console.warn('[MongoDB] Could not delete report media from MongoDB:', err.message);
-  }
   return true;
 }
 
@@ -1307,11 +791,15 @@ export async function getDatabaseDiagnostics(): Promise<{
   const channels = await getAllChannels();
 
   if (isPostgresAvailable()) {
+    const rawUrl =
+      process.env.DATABASE_URL ||
+      process.env.POSTGRES_URL ||
+      (process.env.SQL_HOST ? `postgresql://${process.env.SQL_HOST}/${process.env.SQL_DB_NAME || ''}` : '');
     return {
-      type: 'PostgreSQL (Neon Cloud)',
+      type: 'PostgreSQL',
       connected: true,
-      uri: (process.env.DATABASE_URL || '').replace(/\/\/[^:]+:[^@]+@/, '//***:***@'),
-      database: 'neondb (AWS US East 2 - Ohio)',
+      uri: rawUrl.replace(/\/\/[^:]+:[^@]+@/, '//***:***@'),
+      database: process.env.SQL_DB_NAME || 'postgres',
       collections: {
         users: users.length,
         reports: reports.length,
@@ -1323,12 +811,11 @@ export async function getDatabaseDiagnostics(): Promise<{
     };
   }
 
-  const connected = await isMongoConnected();
   return {
-    type: 'MongoDB',
-    connected,
-    uri: MONGODB_URI.replace(/\/\/[^:]+:[^@]+@/, '//***:***@'),
-    database: MONGODB_DB_NAME,
+    type: 'In-Memory Storage (PostgreSQL unconfigured)',
+    connected: true,
+    uri: 'memory://local',
+    database: 'active-memory-cache',
     collections: {
       users: users.length,
       reports: reports.length,

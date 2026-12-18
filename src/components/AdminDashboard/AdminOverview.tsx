@@ -7,7 +7,6 @@ import {
   Clock,
   AlertTriangle,
   Users,
-  Sparkles,
   Filter,
   Search,
   ArrowUpRight,
@@ -184,20 +183,6 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
               ? 'የክልል ሪፖርት አስተዳደር ስርዓት • ጥቆማዎች በየዞኑ ተደራጅተው በቀጥታ ከነማስረጃዎቻቸው የሚመረመሩበት።'
               : 'Regional report management system • Submissions grouped by Zone with direct evidence inspection.'}
           </p>
-        </div>
-
-        <div className="flex items-center space-x-2 bg-slate-50 dark:bg-slate-800 p-3 rounded-xl border border-slate-200 dark:border-slate-700 shrink-0">
-          <Sparkles className="w-5 h-5 text-amber-500 dark:text-amber-400" />
-          <div className="text-xs">
-            <p className="font-bold text-slate-900 dark:text-white">
-              {language === 'am' ? 'የጄሚኒ AI ማጣሪያ' : 'Gemini AI Moderation'}
-            </p>
-            <p className="text-[10px] text-slate-500 dark:text-slate-400">
-              {language === 'am'
-                ? '100% አውቶማቲክ የዞን ምደባ ንቁ ነው'
-                : '100% Automated Zone Classification Active'}
-            </p>
-          </div>
         </div>
       </div>
 

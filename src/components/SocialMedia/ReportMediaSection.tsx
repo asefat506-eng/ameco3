@@ -37,6 +37,7 @@ interface ReportMediaSectionProps {
   onSetPrimaryMedia?: (mediaId: string) => void;
   onVerifyMedia?: (mediaId: string, status: 'Verified' | 'Rejected', reason?: string) => void;
   isPublicView?: boolean;
+  compactEmpty?: boolean;
 }
 
 export const ReportMediaSection: React.FC<ReportMediaSectionProps> = ({
@@ -54,6 +55,7 @@ export const ReportMediaSection: React.FC<ReportMediaSectionProps> = ({
   onSetPrimaryMedia,
   onVerifyMedia,
   isPublicView = false,
+  compactEmpty = false,
 }) => {
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [selectedPlatformFilter, setSelectedPlatformFilter] = useState<string>('all');
@@ -96,6 +98,50 @@ export const ReportMediaSection: React.FC<ReportMediaSectionProps> = ({
   // If public view and no media exists, do NOT render empty container
   if (isPublicView && (!mediaList || mediaList.length === 0)) {
     return null;
+  }
+
+  // Compact empty bar mode (used inside modals to avoid taking up full vertical space)
+  if (compactEmpty && (!mediaList || mediaList.length === 0)) {
+    return (
+      <>
+        <div className="px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex items-center space-x-2 min-w-0">
+            <Radio className="w-4 h-4 text-[#005BAC] dark:text-blue-400 shrink-0" />
+            <span className="text-xs font-bold text-slate-800 dark:text-slate-200 truncate">
+              Official Media Coverage & Social Publications
+            </span>
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold font-mono bg-blue-100 dark:bg-blue-950 text-[#005BAC] dark:text-blue-300 shrink-0">
+              0
+            </span>
+          </div>
+
+          {canManage && onAddMedia && (
+            <button
+              type="button"
+              onClick={() => setIsAddModalOpen(true)}
+              className="px-3 py-1.5 bg-[#005BAC] hover:bg-blue-700 text-white rounded-lg text-[11px] font-bold flex items-center space-x-1.5 shadow-2xs transition-colors cursor-pointer shrink-0"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add Social Media Publication</span>
+            </button>
+          )}
+        </div>
+
+        {isAddModalOpen && onAddMedia && (
+          <AddPublicationModal
+            isOpen={isAddModalOpen}
+            onClose={() => setIsAddModalOpen(false)}
+            reportId={reportId}
+            reportTitle={reportTitle}
+            institutionId={institutionId}
+            institutionName={institutionName}
+            verifiedChannels={verifiedChannels}
+            currentUser={currentUser}
+            onAddMedia={onAddMedia}
+          />
+        )}
+      </>
+    );
   }
 
   return (

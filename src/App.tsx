@@ -727,6 +727,8 @@ function AppContent() {
       notes: string;
       location?: string;
       specialization?: string;
+      institutionId?: string;
+      institutionName?: string;
     }
   ) => {
     const nowStr = new Date().toISOString().replace('T', ' ').substring(0, 16);
@@ -737,6 +739,8 @@ function AppContent() {
         ...targetReport,
         status: 'Assigned',
         priority: assignment.priority,
+        institutionId: assignment.institutionId || undefined,
+        institutionName: assignment.institutionName || undefined,
         assignedTo: {
           responsiblePersonId: assignment.responsiblePersonId,
           responsiblePersonName: assignment.responsiblePersonName,
@@ -756,13 +760,16 @@ function AppContent() {
     }
 
     // Audit Log
+    const instSuffix = assignment.institutionName
+      ? ` Partner Institution: ${assignment.institutionName} [${assignment.institutionId}].`
+      : '';
     const auditEntry: AuditLogEntry = {
       id: 'AUD-' + Math.floor(1000 + Math.random() * 9000),
       timestamp: new Date().toISOString().replace('T', ' ').substring(0, 19),
       actorName: `${currentUser.fullName} (Admin)`,
       actorRole: 'Administrator',
       action: 'Report Assignment',
-      details: `Assigned report ${reportId} to ${assignment.responsiblePersonName} [${assignment.responsiblePersonId}] (${assignment.department}). Deadline: ${assignment.deadline}.`,
+      details: `Assigned report ${reportId} to ${assignment.responsiblePersonName} [${assignment.responsiblePersonId}] (${assignment.department}). Deadline: ${assignment.deadline}.${instSuffix}`,
       targetId: reportId,
       ipAddress: '197.156.88.12',
     };
@@ -771,7 +778,7 @@ function AppContent() {
 
     // Notify assigned investigator
     const invNotif: NotificationItem = {
-      id: 'NOTIF-' + Math.floor(100 + Math.random() * 900),
+      id: `NOTIF-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`,
       recipientId: assignment.responsiblePersonId,
       userId: assignment.responsiblePersonId,
       title: 'New Case Assigned',
@@ -784,6 +791,24 @@ function AppContent() {
     };
     setNotifications((prev) => [invNotif, ...prev]);
     saveNotificationApi(invNotif).catch((err) => console.warn('Note on notification sync:', err));
+
+    // Notify linked Partner Institution if selected
+    if (assignment.institutionId) {
+      const instNotif: NotificationItem = {
+        id: `NOTIF-${Date.now()}-INST-${Math.floor(100 + Math.random() * 900)}`,
+        recipientId: assignment.institutionId,
+        userId: assignment.institutionId,
+        title: 'Partner Case Linked',
+        message: `Report ${reportId} (${targetReport?.title || 'Citizen Case'}) has been linked to your institution. Lead Investigator: ${assignment.responsiblePersonName}.`,
+        timestamp: nowStr,
+        read: false,
+        isRead: false,
+        type: 'assignment',
+        relatedTipId: reportId,
+      };
+      setNotifications((prev) => [instNotif, ...prev]);
+      saveNotificationApi(instNotif).catch((err) => console.warn('Note on institution notification sync:', err));
+    }
 
     // Notify citizen if registered
     if (targetReport?.citizenId && !targetReport?.isAnonymous) {
@@ -827,12 +852,17 @@ function AppContent() {
 
     // Status change notification
     if (prevReport && prevReport.status !== updated.status && updated.citizenId && !updated.isAnonymous) {
+      const latestUpdate = updated.publicStatusUpdates?.[updated.publicStatusUpdates.length - 1];
+      const reasonSuffix =
+        updated.status === 'Rejected' && latestUpdate?.message
+          ? ` — ${latestUpdate.message}`
+          : '';
       const czNotif: NotificationItem = {
-        id: 'NOTIF-' + Math.floor(100 + Math.random() * 900),
+        id: `NOTIF-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`,
         recipientId: updated.citizenId,
         userId: updated.citizenId,
         title: `Tip Status: ${updated.status}`,
-        message: `Your report "${updated.title}" (${updated.id}) is now marked as "${updated.status}".`,
+        message: `Your report "${updated.title}" (${updated.id}) is now marked as "${updated.status}".${reasonSuffix}`,
         timestamp: new Date().toISOString().replace('T', ' ').substring(0, 16),
         read: false,
         isRead: false,
@@ -949,38 +979,42 @@ function AppContent() {
 
     if (isBroadcastInstitutions) {
       const instUsers = users.filter((u) => isInstitutionPortalRole(u.role));
-      instUsers.forEach((inst) => {
-        const bNotif: NotificationItem = {
-          id: 'NOTIF-' + Math.floor(100 + Math.random() * 900),
-          recipientId: inst.id,
-          userId: inst.id,
-          title: extra?.priority === 'Urgent' ? 'Urgent Admin Directive' : 'Central Admin Notice',
-          message: `Official Notice from AMECO: "${text.substring(0, 50)}..."`,
-          timestamp: nowStr,
-          read: false,
-          isRead: false,
-          type: 'message',
-        };
-        setNotifications((prev) => [bNotif, ...prev]);
-        saveNotificationApi(bNotif).catch((err) => console.error('Error saving notification:', err));
-      });
+      const bNotifs: NotificationItem[] = instUsers.map((inst, idx) => ({
+        id: `NOTIF-${Date.now()}-${idx}-${Math.floor(1000 + Math.random() * 9000)}`,
+        recipientId: inst.id,
+        userId: inst.id,
+        title: extra?.priority === 'Urgent' ? 'Urgent Admin Directive' : 'Central Admin Notice',
+        message: `Official Notice from AMECO: "${text.substring(0, 50)}${text.length > 50 ? '...' : ''}"`,
+        timestamp: nowStr,
+        read: false,
+        isRead: false,
+        type: 'message',
+      }));
+      if (bNotifs.length > 0) {
+        setNotifications((prev) => [...bNotifs, ...prev]);
+        bNotifs.forEach((bNotif) => {
+          saveNotificationApi(bNotif).catch((err) => console.error('Error saving notification:', err));
+        });
+      }
     } else if (isBroadcastInvestigators || (isBroadcast && !isBroadcastInstitutions)) {
       const invUsers = users.filter((u) => u.role === 'ResponsiblePerson');
-      invUsers.forEach((inv) => {
-        const bNotif: NotificationItem = {
-          id: 'NOTIF-' + Math.floor(100 + Math.random() * 900),
-          recipientId: inv.id,
-          userId: inv.id,
-          title: extra?.priority === 'Urgent' ? 'Urgent Directive' : 'Admin Broadcast',
-          message: `Admin Broadcast: "${text.substring(0, 50)}..."`,
-          timestamp: nowStr,
-          read: false,
-          isRead: false,
-          type: 'message',
-        };
-        setNotifications((prev) => [bNotif, ...prev]);
-        saveNotificationApi(bNotif).catch((err) => console.error('Error saving notification:', err));
-      });
+      const bNotifs: NotificationItem[] = invUsers.map((inv, idx) => ({
+        id: `NOTIF-${Date.now()}-${idx}-${Math.floor(1000 + Math.random() * 9000)}`,
+        recipientId: inv.id,
+        userId: inv.id,
+        title: extra?.priority === 'Urgent' ? 'Urgent Directive' : 'Admin Broadcast',
+        message: `Admin Broadcast: "${text.substring(0, 50)}${text.length > 50 ? '...' : ''}"`,
+        timestamp: nowStr,
+        read: false,
+        isRead: false,
+        type: 'message',
+      }));
+      if (bNotifs.length > 0) {
+        setNotifications((prev) => [...bNotifs, ...prev]);
+        bNotifs.forEach((bNotif) => {
+          saveNotificationApi(bNotif).catch((err) => console.error('Error saving notification:', err));
+        });
+      }
     } else if (isInstitutionPortalRole(currentUser.role) && (recipientId === 'ADM-001' || isInstitutionSendingToAdmin)) {
       const admNotif: NotificationItem = {
         id: 'NOTIF-' + Math.floor(100 + Math.random() * 900),
@@ -1136,7 +1170,15 @@ function AppContent() {
   };
 
   const responsiblePersons = users.filter((u) => u.role === 'ResponsiblePerson');
-  const displayUsers = users.length > 0 ? users : INITIAL_USERS;
+  const rawUsers = users.length > 0 ? users : INITIAL_USERS;
+  const displayUsers = (() => {
+    const seenIds = new Set<string>();
+    return rawUsers.filter((u) => {
+      if (!u || !u.id || seenIds.has(u.id)) return false;
+      seenIds.add(u.id);
+      return true;
+    });
+  })();
 
   // IF NOT AUTHENTICATED: Display Login / Register Landing Page
   if (!isAuthenticated) {
@@ -1380,8 +1422,28 @@ function AppContent() {
           />
         )}
 
+        {activeTab === 'publishers' && (
+          <AdminInstitutions
+            key="publishers"
+            roleMode="Publisher"
+            currentUser={currentUser}
+            users={displayUsers}
+            messages={messages}
+            trendingNews={trendingNews}
+            channels={channels}
+            onSendMessage={handleSendMessage}
+            onUpdateUser={handleUpdateUser}
+            onUpdateUserStatus={handleUpdateUserStatus}
+            onSaveChannel={handleSaveChannel}
+            onVerifyChannel={handleVerifyChannel}
+            onDeleteChannel={handleDeleteChannel}
+          />
+        )}
+
         {(activeTab === 'institutions' || activeTab === 'institutions-management' || activeTab === 'admin-institutions') && (
           <AdminInstitutions
+            key="institutions"
+            roleMode="Institution"
             currentUser={currentUser}
             users={displayUsers}
             messages={messages}
@@ -1640,7 +1702,7 @@ function AppContent() {
         onUpdateReport={handleUpdateReport}
         onRevealIdentity={handleRevealIdentity}
         onOpenAssignModal={handleOpenAssignModal}
-        publishers={displayUsers.filter((u) => u.role === 'Publisher' || u.role === 'Institution')}
+        publishers={displayUsers.filter((u) => u.role === 'Publisher')}
         mediaList={mediaList}
         verifiedChannels={channels.filter((c) => c.verificationStatus === 'Verified')}
         currentUser={currentUser}
@@ -1659,6 +1721,7 @@ function AppContent() {
             ? responsiblePersons
             : displayUsers.filter((u) => u.role === 'ResponsiblePerson')
         }
+        institutions={displayUsers.filter((u) => u.role === 'Institution')}
         departments={departments}
         reports={reports}
         onAssignReport={handleAssignReport}

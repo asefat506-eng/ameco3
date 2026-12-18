@@ -121,9 +121,9 @@ export const UserManagement: React.FC<UserManagementProps> = ({
   const { language } = useLanguage();
   const isAm = language === 'am';
 
-  // Navigation Tab Group: 'investigators' | 'citizens' | 'administrators' | 'departments' | 'categories-settings'
+  // Navigation Tab Group: 'investigators' | 'citizens' | 'institutions' | 'publishers' | 'administrators' | 'departments' | 'categories-settings'
   const [activeGroupTab, setActiveGroupTab] = useState<
-    'investigators' | 'citizens' | 'administrators' | 'departments' | 'categories-settings' | 'institutions'
+    'investigators' | 'citizens' | 'institutions' | 'publishers' | 'administrators' | 'departments' | 'categories-settings'
   >('investigators');
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -506,6 +506,10 @@ export const UserManagement: React.FC<UserManagementProps> = ({
         ? 'Ameco@Inv'
         : userRole === 'Administrator'
         ? 'Ameco@Admin'
+        : userRole === 'Institution'
+        ? 'Ameco@Inst'
+        : userRole === 'Publisher'
+        ? 'Ameco@Pub'
         : 'Ameco@User';
     const randomDigits = Math.floor(100 + Math.random() * 900);
     return `${prefix}${randomDigits}!`;
@@ -843,13 +847,22 @@ export const UserManagement: React.FC<UserManagementProps> = ({
     setTimeout(() => setCopiedField(null), 2500);
   };
 
-  // Group Users
-  const investigators = users.filter((u) => u.role === 'ResponsiblePerson');
-  const citizens = users.filter((u) => u.role === 'Citizen');
-  const admins = users.filter((u) => u.role === 'Administrator');
-  const institutions = users.filter((u) => u.role === 'Institution' || u.role === 'Publisher');
-  const hasInstitutionAccounts = institutions.some((user) => user.role === 'Institution');
-  const institutionGroupLabel = hasInstitutionAccounts ? 'Institutions' : 'Publishers';
+  // Deduplicate users by id before grouping
+  const uniqueUsers = (() => {
+    const seenIds = new Set<string>();
+    return users.filter((u) => {
+      if (!u || !u.id || seenIds.has(u.id)) return false;
+      seenIds.add(u.id);
+      return true;
+    });
+  })();
+
+  // Group Users strictly by role
+  const investigators = uniqueUsers.filter((u) => u.role === 'ResponsiblePerson');
+  const citizens = uniqueUsers.filter((u) => u.role === 'Citizen');
+  const admins = uniqueUsers.filter((u) => u.role === 'Administrator');
+  const institutions = uniqueUsers.filter((u) => u.role === 'Institution');
+  const publishers = uniqueUsers.filter((u) => u.role === 'Publisher');
 
   // Get active list depending on group tab
   const getCurrentGroupUsers = () => {
@@ -857,7 +870,8 @@ export const UserManagement: React.FC<UserManagementProps> = ({
     if (activeGroupTab === 'citizens') return citizens;
     if (activeGroupTab === 'administrators') return admins;
     if (activeGroupTab === 'institutions') return institutions;
-    return users;
+    if (activeGroupTab === 'publishers') return publishers;
+    return uniqueUsers;
   };
 
   // Filtered Users for current group
@@ -933,23 +947,38 @@ export const UserManagement: React.FC<UserManagementProps> = ({
       }
     }
 
-    // For Media Agencies / Institutions: Vetting requires License Number and Official Website
-    if (role === 'Institution') {
+    // For Partner Institutions or Media Publishers: Vetting requires License/Registration Number and Official Website
+    if (role === 'Institution' || role === 'Publisher') {
       if (!mediaLicenseNumber.trim()) {
-        setDocValidationWarning('Media accreditation mandate: Operating License / Registration Number is required.');
-        showToast('Please enter Media License / Registration Number');
+        setDocValidationWarning(
+          role === 'Publisher'
+            ? 'Media accreditation mandate: Media License / Registration Number is required.'
+            : 'Institution accreditation mandate: Charter / Registration Number is required.'
+        );
+        showToast(
+          role === 'Publisher'
+            ? 'Please enter Media License / Registration Number'
+            : 'Please enter Institution Registration Number'
+        );
         return;
       }
       if (!officialWebsite.trim()) {
-        setDocValidationWarning('Media accreditation mandate: Official Website / Portal URL is required.');
+        setDocValidationWarning('Official Website / Portal URL is required.');
         showToast('Please enter Official Website URL');
         return;
       }
     }
 
     const newId =
-      (role === 'Citizen' ? 'CZN-2026-' : role === 'Administrator' ? 'ADM-' : role === 'Institution' ? 'INST-' : 'INV-') +
-      Math.floor(1000 + Math.random() * 9000);
+      (role === 'Citizen'
+        ? 'CZN-2026-'
+        : role === 'Administrator'
+        ? 'ADM-'
+        : role === 'Institution'
+        ? 'INST-'
+        : role === 'Publisher'
+        ? 'PUB-'
+        : 'INV-') + Math.floor(1000 + Math.random() * 9000);
 
     const effectivePassword = (customPassword && customPassword.trim()) || generateDefaultPassword(role);
     const isCustom = zone.startsWith('Others') || region === 'Others...';
@@ -969,6 +998,7 @@ export const UserManagement: React.FC<UserManagementProps> = ({
       }
     }
 
+    const isOrgRole = role === 'Institution' || role === 'Publisher';
     const newUser: UserProfile = {
       id: newId,
       password: effectivePassword,
@@ -976,42 +1006,42 @@ export const UserManagement: React.FC<UserManagementProps> = ({
       fullName: fullName || '',
       email: (email || '').trim().toLowerCase(),
       phone,
-      role: role === 'Institution' ? 'Publisher' : role,
+      role,
       region: region || 'Amhara Region',
       zone: effectiveZone,
       woreda,
       address,
-      department: role === 'Institution' ? organizationType : (role !== 'Citizen' ? finalDepartment : undefined),
+      department: isOrgRole ? organizationType : (role !== 'Citizen' ? finalDepartment : undefined),
       avatarUrl: `https://images.unsplash.com/photo-${
         role === 'Citizen'
           ? '1534528741775-53994a69daeb'
-          : role === 'Institution'
+          : isOrgRole
           ? '1585829365295-ab7cd400c167'
           : '1500648767791-00dcc994a43e'
       }?auto=format&fit=crop&q=80&w=200`,
       status: 'active',
       verified: true,
       // Institution & Publisher Specific Properties
-      isApprovedInstitution: role === 'Institution' ? true : undefined,
-      institutionName: role === 'Institution' ? fullName : undefined,
-      organizationType: role === 'Institution' ? organizationType : undefined,
-      institutionCategory: role === 'Institution' ? organizationType : undefined,
-      mediaLicenseNumber: role === 'Institution' ? mediaLicenseNumber.trim() : undefined,
-      registrationNumber: role === 'Institution' ? mediaLicenseNumber.trim() : undefined,
-      officialWebsite: role === 'Institution' ? officialWebsite.trim() : undefined,
-      website: role === 'Institution' ? officialWebsite.trim() : undefined,
-      focalPersonName: role === 'Institution' ? (focalPersonName.trim() || fullName) : undefined,
-      accreditationDocName: role === 'Institution' && accreditationFile ? accreditationFile.name : undefined,
-      accreditationDocSize: role === 'Institution' && accreditationFile ? accreditationFile.size : undefined,
-      accreditationDocData: role === 'Institution' && accreditationFile ? accreditationFile.dataUrl : undefined,
+      isApprovedInstitution: isOrgRole ? true : undefined,
+      institutionName: isOrgRole ? fullName : undefined,
+      organizationType: isOrgRole ? organizationType : undefined,
+      institutionCategory: isOrgRole ? organizationType : undefined,
+      mediaLicenseNumber: isOrgRole ? mediaLicenseNumber.trim() : undefined,
+      registrationNumber: isOrgRole ? mediaLicenseNumber.trim() : undefined,
+      officialWebsite: isOrgRole ? officialWebsite.trim() : undefined,
+      website: isOrgRole ? officialWebsite.trim() : undefined,
+      focalPersonName: isOrgRole ? (focalPersonName.trim() || fullName) : undefined,
+      accreditationDocName: isOrgRole && accreditationFile ? accreditationFile.name : undefined,
+      accreditationDocSize: isOrgRole && accreditationFile ? accreditationFile.size : undefined,
+      accreditationDocData: isOrgRole && accreditationFile ? accreditationFile.dataUrl : undefined,
       joinedDate: new Date().toISOString().split('T')[0],
       assignedCasesCount: role === 'ResponsiblePerson' ? 0 : undefined,
-      clearanceLevel: role !== 'Citizen' && role !== 'Institution' ? clearanceLevel : undefined,
-      badgeNumber: role !== 'Citizen' ? `AMECO-${(role === 'Institution' ? 'PUB' : role.substring(0, 3)).toUpperCase()}-${Math.floor(100 + Math.random() * 900)}` : undefined,
+      clearanceLevel: role !== 'Citizen' && !isOrgRole ? clearanceLevel : undefined,
+      badgeNumber: role !== 'Citizen' ? `AMECO-${(role === 'Publisher' ? 'PUB' : role === 'Institution' ? 'INS' : role.substring(0, 3)).toUpperCase()}-${Math.floor(100 + Math.random() * 900)}` : undefined,
       reputationScore: role === 'Citizen' ? 95 : 99,
       // Academic & Professional Verification Documents (Investigators & Admins)
-      qualificationLevel: role !== 'Citizen' && role !== 'Institution' ? qualificationLevel : undefined,
-      fieldOfStudy: role !== 'Citizen' && role !== 'Institution' ? fieldOfStudy : undefined,
+      qualificationLevel: role !== 'Citizen' && !isOrgRole ? qualificationLevel : undefined,
+      fieldOfStudy: role !== 'Citizen' && !isOrgRole ? fieldOfStudy : undefined,
       cvFileName: cvFile ? cvFile.name : undefined,
       cvFileSize: cvFile ? cvFile.size : undefined,
       cvFileData: cvFile ? cvFile.dataUrl : undefined,
@@ -1023,7 +1053,7 @@ export const UserManagement: React.FC<UserManagementProps> = ({
     onAddUser(newUser);
     setShowAddUserModal(false);
     setProvisionedCredentialModal({ user: newUser, plainPassword: effectivePassword });
-    showToast(`Successfully created ${role === 'Institution' ? 'Publisher' : role} account for ${fullName} (${newId})`);
+    showToast(`Successfully created ${role} account for ${fullName} (${newId})`);
 
     setFullName('');
     setEmail('');
@@ -1087,7 +1117,7 @@ export const UserManagement: React.FC<UserManagementProps> = ({
 
       {/* Primary Group Navigation Tabs */}
       <div className="bg-white dark:bg-slate-900 p-2 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
-        <div className="grid grid-cols-2 md:grid-cols-6 gap-2 text-xs font-bold">
+        <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-2 text-xs font-bold">
           {/* Investigators Group Button */}
           <button
             onClick={() => setActiveGroupTab('investigators')}
@@ -1156,11 +1186,11 @@ export const UserManagement: React.FC<UserManagementProps> = ({
             }`}
           >
             <div className="flex items-center space-x-2.5">
-              <Radio className={`w-4 h-4 ${activeGroupTab === 'institutions' ? 'text-cyan-300' : 'text-[#005BAC]'}`} />
+              <Building2 className={`w-4 h-4 ${activeGroupTab === 'institutions' ? 'text-cyan-300' : 'text-[#005BAC]'}`} />
               <div className="text-left">
-                <div className="leading-tight">{isAm ? 'አሳታሚዎች (ሚዲያ)' : institutionGroupLabel}</div>
+                <div className="leading-tight">{isAm ? 'ተቋማት' : 'Institutions'}</div>
                 <div className={`text-[10px] font-normal ${activeGroupTab === 'institutions' ? 'text-blue-100' : 'text-slate-400'}`}>
-                  {isAm ? 'ዜና አሳታሚዎች' : 'News Publishers'}
+                  {isAm ? 'አጋር ኤጀንሲዎች' : 'Partner Agencies'}
                 </div>
               </div>
             </div>
@@ -1172,6 +1202,35 @@ export const UserManagement: React.FC<UserManagementProps> = ({
               }`}
             >
               {institutions.length}
+            </span>
+          </button>
+
+          {/* Publishers Group Button */}
+          <button
+            onClick={() => setActiveGroupTab('publishers')}
+            className={`p-3.5 rounded-xl flex items-center justify-between transition-all cursor-pointer ${
+              activeGroupTab === 'publishers'
+                ? 'bg-purple-700 text-white shadow-md'
+                : 'bg-slate-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+            }`}
+          >
+            <div className="flex items-center space-x-2.5">
+              <Radio className={`w-4 h-4 ${activeGroupTab === 'publishers' ? 'text-amber-300' : 'text-purple-600'}`} />
+              <div className="text-left">
+                <div className="leading-tight">{isAm ? 'አሳታሚዎች' : 'Publishers'}</div>
+                <div className={`text-[10px] font-normal ${activeGroupTab === 'publishers' ? 'text-purple-100' : 'text-slate-400'}`}>
+                  {isAm ? 'ሚዲያ እና ዜና' : 'News & Media'}
+                </div>
+              </div>
+            </div>
+            <span
+              className={`px-2 py-0.5 rounded-full text-[10px] font-mono ${
+                activeGroupTab === 'publishers'
+                  ? 'bg-white/20 text-white'
+                  : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300'
+              }`}
+            >
+              {publishers.length}
             </span>
           </button>
 
@@ -1407,13 +1466,30 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                 type="button"
                 onClick={() => {
                   setRole('Institution');
+                  setOrganizationType('Regional Public Health Agency');
                   setCustomPassword(generateDefaultPassword('Institution'));
                   setShowAddUserModal(true);
                 }}
                 className="bg-[#005BAC] hover:bg-blue-800 text-white font-bold px-3.5 py-2 rounded-xl text-xs shadow-xs flex items-center space-x-1.5 transition-all active:scale-95 shrink-0 cursor-pointer"
               >
                 <UserPlus className="w-3.5 h-3.5" />
-                <span>{isAm ? 'አዲስ ተቋም / አሳታሚ መዝግብ' : 'Register New Institution'}</span>
+                <span>{isAm ? 'አዲስ ተቋም መዝግብ' : 'Register New Institution'}</span>
+              </button>
+            )}
+
+            {activeGroupTab === 'publishers' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setRole('Publisher');
+                  setOrganizationType('Public Broadcaster (TV & Radio)');
+                  setCustomPassword(generateDefaultPassword('Publisher'));
+                  setShowAddUserModal(true);
+                }}
+                className="bg-purple-700 hover:bg-purple-800 text-white font-bold px-3.5 py-2 rounded-xl text-xs shadow-xs flex items-center space-x-1.5 transition-all active:scale-95 shrink-0 cursor-pointer"
+              >
+                <UserPlus className="w-3.5 h-3.5" />
+                <span>{isAm ? 'አዲስ አሳታሚ መዝግብ' : 'Register New Publisher'}</span>
               </button>
             )}
 
@@ -2036,13 +2112,13 @@ export const UserManagement: React.FC<UserManagementProps> = ({
               <div>
                 <p className="font-bold text-blue-900 dark:text-blue-100">
                   {isAm
-                    ? 'የተፈቀደላቸው የሚዲያ ተቋማት እና ወቅታዊ ዜና አሳታሚዎች'
-                    : `Approved ${hasInstitutionAccounts ? 'Institutional Accounts' : 'Publisher Accounts'} & Trending News Publishers`}
+                    ? 'የተፈቀደላቸው አጋር ተቋማት እና የመንግስት ኤጀንሲዎች'
+                    : 'Approved Partner Institutions & Public Agencies'}
                 </p>
                 <p className="text-blue-700 dark:text-blue-300 text-[11px]">
                   {isAm
-                    ? 'አስተዳዳሪዎች ኦፊሴላዊ የተቋም / አሳታሚ አካውንቶችን ያዘጋጃሉ ያስተዳድራሉ። ፈቃድ የተሰጣቸው ብቻ የተረጋገጡ ዜናዎችን ለህዝብ ማሰራጨት ይችላሉ።'
-                    : `Administrators create and manage official ${hasInstitutionAccounts ? 'institution' : 'publisher'} accounts. Only approved accounts can broadcast verified trending news bulletins to citizens.`}
+                    ? 'አስተዳዳሪዎች የመንግስት ቢሮዎችን፣ ዩኒቨርሲቲዎችን፣ የጤና እና ክልላዊ ኤጀንሲዎችን አካውንት ይመዘግባሉ እና ያስተዳድራሉ።'
+                    : 'Administrators register and manage official public bureaus, universities, health agencies, and regional partner institutions.'}
                 </p>
               </div>
             </div>
@@ -2050,24 +2126,25 @@ export const UserManagement: React.FC<UserManagementProps> = ({
 
           {institutions.length === 0 ? (
             <div className="bg-white dark:bg-slate-900 p-12 text-center rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3">
-              <Radio className="w-10 h-10 mx-auto text-slate-300" />
+              <Building2 className="w-10 h-10 mx-auto text-slate-300" />
               <h3 className="font-bold text-slate-700 dark:text-slate-300 text-sm">
-                {isAm ? 'ምንም የተመዘገበ ተቋም አልተገኘም' : `No ${institutionGroupLabel} Registered`}
+                {isAm ? 'ምንም የተመዘገበ ተቋም አልተገኘም' : 'No Institutions Registered'}
               </h3>
               <p className="text-xs text-slate-400">
-                {isAm ? 'ኦፊሴላዊ የተቋም አሳታሚ አካውንት ለመፍጠር ከዚህ በታች ያለውን ይጫኑ።' : 'Click below to provision an official institutional publisher account.'}
+                {isAm ? 'ኦፊሴላዊ አጋር ተቋም ለመመዝገብ ከዚህ በታች ያለውን ይጫኑ።' : 'Click below to register an official partner institution or public agency.'}
               </p>
               <button
                 type="button"
                 onClick={() => {
                   setRole('Institution');
+                  setOrganizationType('Regional Public Health Agency');
                   setCustomPassword(generateDefaultPassword('Institution'));
                   setShowAddUserModal(true);
                 }}
                 className="inline-flex items-center space-x-1.5 px-4 py-2 bg-[#005BAC] hover:bg-blue-800 text-white font-bold rounded-xl text-xs shadow-md transition-all cursor-pointer mt-2"
               >
                 <UserPlus className="w-3.5 h-3.5" />
-                <span>{isAm ? 'አዲስ ተቋም / አሳታሚ መዝግብ' : 'Register New Institution'}</span>
+                <span>{isAm ? 'አዲስ ተቋም መዝግብ' : 'Register New Institution'}</span>
               </button>
             </div>
           ) : (
@@ -2186,6 +2263,183 @@ export const UserManagement: React.FC<UserManagementProps> = ({
 
                         <button
                           onClick={() => setDeletingUser(inst)}
+                          className="p-1.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 transition-colors cursor-pointer"
+                          title={isAm ? 'አካውንቱን በቋሚነት ሰርዝ' : 'Delete Account Permanently'}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* PUBLISHERS TAB */}
+      {activeGroupTab === 'publishers' && (
+        <div className="space-y-4">
+          <div className="bg-purple-50 dark:bg-purple-950/40 p-4 rounded-2xl border border-purple-200 dark:border-purple-800 text-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+            <div className="flex items-center space-x-3">
+              <div className="p-2 bg-purple-700 text-white rounded-xl shrink-0">
+                <Radio className="w-5 h-5" />
+              </div>
+              <div>
+                <p className="font-bold text-purple-900 dark:text-purple-100">
+                  {isAm
+                    ? 'የተፈቀደላቸው የሚዲያ አሳታሚዎች እና የዜና ክፍሎች'
+                    : 'Approved Media Outlets & Newsroom Publishers'}
+                </p>
+                <p className="text-purple-700 dark:text-purple-300 text-[11px]">
+                  {isAm
+                    ? 'አስተዳዳሪዎች የቴሌቪዥን፣ የሬዲዮ፣ የዲጂታል እና የህትመት አሳታሚ አካውንቶችን ለየብቻ ይመዘግባሉ እና ያስተዳድራሉ።'
+                    : 'Administrators separately register and manage TV, radio, digital newsroom, and press publisher accounts allowed to publish verified bulletins.'}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {publishers.length === 0 ? (
+            <div className="bg-white dark:bg-slate-900 p-12 text-center rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3">
+              <Radio className="w-10 h-10 mx-auto text-slate-300" />
+              <h3 className="font-bold text-slate-700 dark:text-slate-300 text-sm">
+                {isAm ? 'ምንም የተመዘገበ አሳታሚ አልተገኘም' : 'No Publishers Registered'}
+              </h3>
+              <p className="text-xs text-slate-400">
+                {isAm ? 'አዲስ የሚዲያ አሳታሚ አካውንት ለመፍጠር ከዚህ በታች ያለውን ይጫኑ።' : 'Click below to provision an official media outlet or newsroom publisher account.'}
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setRole('Publisher');
+                  setOrganizationType('Public Broadcaster (TV & Radio)');
+                  setCustomPassword(generateDefaultPassword('Publisher'));
+                  setShowAddUserModal(true);
+                }}
+                className="inline-flex items-center space-x-1.5 px-4 py-2 bg-purple-700 hover:bg-purple-800 text-white font-bold rounded-xl text-xs shadow-md transition-all cursor-pointer mt-2"
+              >
+                <UserPlus className="w-3.5 h-3.5" />
+                <span>{isAm ? 'አዲስ አሳታሚ መዝግብ' : 'Register New Publisher'}</span>
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {publishers.map((pub) => {
+                const isApproved = pub.isApprovedInstitution !== false;
+
+                return (
+                  <div
+                    key={pub.id}
+                    className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs space-y-4 flex flex-col justify-between"
+                  >
+                    <div className="space-y-3">
+                      <div className="flex items-start justify-between">
+                        <div className="flex items-center space-x-3">
+                          <div className="w-11 h-11 rounded-2xl bg-purple-700 text-white flex items-center justify-center font-bold text-sm shadow-sm shrink-0">
+                            <Radio className="w-5 h-5 text-amber-300" />
+                          </div>
+                          <div>
+                            <h3 className="font-bold text-slate-900 dark:text-slate-100 text-sm flex items-center gap-1.5">
+                              <span>{pub.fullName}</span>
+                              {isApproved && (
+                                <BadgeCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                              )}
+                            </h3>
+                            <span className="font-mono text-[11px] text-slate-500 block">
+                              {isAm ? 'መለያ' : 'ID'}: {pub.id}
+                            </span>
+                          </div>
+                        </div>
+
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                            isApproved
+                              ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+                              : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
+                          }`}
+                        >
+                          {isApproved ? (isAm ? 'የተረጋገጠ' : 'Approved') : (isAm ? 'በማረጋገጥ ላይ' : 'Pending')}
+                        </span>
+                      </div>
+
+                      <div className="bg-slate-50 dark:bg-slate-800/60 p-3 rounded-xl border border-slate-200 dark:border-slate-700 text-xs space-y-1">
+                        <div className="flex items-center justify-between text-[10px] font-mono text-slate-400 font-bold uppercase">
+                          <span>{isAm ? 'የሚዲያ ዘርፍ' : 'Newsroom Type'}</span>
+                          <span>{pub.mediaLicenseNumber || pub.registrationNumber || 'PUB-AMECO-2026'}</span>
+                        </div>
+                        <p className="font-bold text-purple-700 dark:text-purple-300">
+                          {pub.organizationType || pub.institutionCategory || (isAm ? 'የሚዲያ አሳታሚ' : 'Newsroom Publisher')}
+                        </p>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                          {isAm ? 'ዞን፡' : 'Zone:'} <strong className="text-slate-800 dark:text-slate-200">{pub.zone}</strong>
+                        </p>
+                      </div>
+
+                      <div className="text-xs space-y-1 text-slate-600 dark:text-slate-300 font-mono text-[11px]">
+                        <div>{isAm ? 'ኢሜይል፡' : 'Email:'} {pub.email}</div>
+                        <div>{isAm ? 'ስልክ፡' : 'Phone:'} {pub.phone || '+251 91 000 0000'}</div>
+                        {pub.focalPersonName && (
+                          <div>{isAm ? 'ዋና አርታዒ፡' : 'Editor:'} <span className="text-slate-800 dark:text-slate-200 font-semibold">{pub.focalPersonName}</span></div>
+                        )}
+                        {(pub.officialWebsite || pub.website) && (
+                          <div className="truncate">
+                            {isAm ? 'ድረ-ገጽ፡' : 'Web:'} <a href={pub.officialWebsite || pub.website} target="_blank" rel="noreferrer" className="text-purple-700 dark:text-purple-400 hover:underline font-sans">{pub.officialWebsite || pub.website}</a>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-1.5 text-xs flex-wrap">
+                      <div className="flex items-center space-x-1.5">
+                        <button
+                          onClick={() => setSelectedInstitution(pub)}
+                          className="px-2.5 py-1.5 bg-purple-50 text-purple-700 hover:bg-purple-100 font-bold rounded-xl text-xs flex items-center space-x-1 transition-colors cursor-pointer"
+                          title="View Info"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>{isAm ? 'መረጃ' : 'Info'}</span>
+                        </button>
+                        <button
+                          onClick={() => handleOpenEditModal(pub)}
+                          className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs flex items-center space-x-1 transition-colors cursor-pointer"
+                          title="Edit Profile"
+                        >
+                          <Edit className="w-3.5 h-3.5 text-purple-600" />
+                          <span>{isAm ? 'አርትዕ' : 'Edit'}</span>
+                        </button>
+                      </div>
+
+                      <div className="flex items-center space-x-1">
+                        <button
+                          onClick={() => {
+                            const updated = !isApproved;
+                            onAddUser({ ...pub, isApprovedInstitution: updated });
+                            showToast(
+                              isAm
+                                ? `${pub.fullName} ${updated ? 'የማተም ፈቃድ ተሰጥቶታል' : 'የማተም ፈቃድ ተነስቷል'}`
+                                : `${updated ? 'Approved' : 'Revoked approval for'} ${pub.fullName}`
+                            );
+                          }}
+                          className={`px-2 py-1 font-bold rounded-xl text-[11px] flex items-center space-x-1 transition-colors cursor-pointer ${
+                            isApproved
+                              ? 'bg-amber-50 text-amber-800 hover:bg-amber-100'
+                              : 'bg-emerald-600 text-white hover:bg-emerald-700'
+                          }`}
+                        >
+                          <span>{isApproved ? (isAm ? 'ፈቃድ አንሳ' : 'Revoke') : (isAm ? 'ፈቃድ ስጥ' : 'Approve')}</span>
+                        </button>
+
+                        <button
+                          onClick={() => handleToggleStatus(pub, pub.status === 'active' ? 'suspended' : 'active')}
+                          className="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold rounded-xl text-[11px] cursor-pointer"
+                        >
+                          {pub.status === 'active' ? (isAm ? 'አግድ' : 'Suspend') : (isAm ? 'አንቃ' : 'Activate')}
+                        </button>
+
+                        <button
+                          onClick={() => setDeletingUser(pub)}
                           className="p-1.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 transition-colors cursor-pointer"
                           title={isAm ? 'አካውንቱን በቋሚነት ሰርዝ' : 'Delete Account Permanently'}
                         >
@@ -3970,7 +4224,8 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                 >
                   <option value="ResponsiblePerson">{isAm ? 'የአሚኮ መርማሪ / የመስክ ባለሙያ' : 'AMECO Investigator / Field Officer'}</option>
                   <option value="Citizen">{isAm ? 'የተመዘገበ ዜጋ ጥቆማ አቅራቢ' : 'Registered Citizen Whistleblower'}</option>
-                  <option value="Institution">{isAm ? 'የተመዘገበ የሚዲያ ተቋም / አሳታሚ' : 'Registered Institution / Agency'}</option>
+                  <option value="Institution">{isAm ? 'አጋር ተቋም / የመንግስት ኤጀንሲ' : 'Partner Institution / Agency'}</option>
+                  <option value="Publisher">{isAm ? 'የሚዲያ አሳታሚ / የዜና ክፍል' : 'Media Outlet / Newsroom Publisher'}</option>
                   <option value="Administrator">{isAm ? 'የስርዓት አስተዳዳሪ (ዋና አርታዒ)' : 'System Administrator'}</option>
                 </select>
               </div>
@@ -4111,15 +4366,19 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                 </div>
               )}
 
-              {editRole === 'Institution' && (
+              {(editRole === 'Institution' || editRole === 'Publisher') && (
                 <div className="space-y-3 p-3 bg-blue-50/50 dark:bg-blue-950/30 rounded-2xl border border-blue-100 dark:border-blue-900/60">
                   <span className="font-bold text-[#005BAC] dark:text-blue-300 text-xs block">
-                    {isAm ? 'የተቋም ዝርዝር እና የህትመት ፈቃድ' : 'Institution Details & Publishing License'}
+                    {editRole === 'Publisher'
+                      ? (isAm ? 'የአሳታሚ ዝርዝር እና የሚዲያ ፈቃድ' : 'Publisher Details & Media License')
+                      : (isAm ? 'የተቋም ዝርዝር እና የምዝገባ ፈቃድ' : 'Institution Details & Charter License')}
                   </span>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
-                        {isAm ? 'የተቋም ዘርፍ / ምድብ' : 'Institution Category'}
+                        {editRole === 'Publisher'
+                          ? (isAm ? 'የሚዲያ ምድብ / ዘርፍ' : 'Newsroom Sector')
+                          : (isAm ? 'የተቋም ዘርፍ / ምድብ' : 'Institution Category')}
                       </label>
                       <input
                         type="text"
@@ -4257,7 +4516,9 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                   {role === 'ResponsiblePerson'
                     ? (isAm ? 'አዲስ መርማሪ መዝግብ' : 'Register New Investigator')
                     : role === 'Institution'
-                    ? (isAm ? 'አዲስ የሚዲያ ተቋም / አሳታሚ መዝግብ' : 'Register Media Agency / Newsroom Publisher')
+                    ? (isAm ? 'አዲስ አጋር ተቋም መዝግብ' : 'Register Partner Institution / Agency')
+                    : role === 'Publisher'
+                    ? (isAm ? 'አዲስ የሚዲያ አሳታሚ መዝግብ' : 'Register Media Outlet / Newsroom Publisher')
                     : role === 'Administrator'
                     ? (isAm ? 'አዲስ የስርዓት አስተዳዳሪ መዝግብ' : 'Register System Administrator')
                     : (isAm ? 'አዲስ ተጠቃሚ አካውንት መዝግብ' : 'Register User Account')}
@@ -4290,7 +4551,8 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 font-bold text-xs outline-none focus:ring-2 focus:ring-[#005BAC]/30 transition-colors shadow-2xs cursor-pointer"
                   >
                     <option value="ResponsiblePerson">{isAm ? 'የአሚኮ መርማሪ / የመስክ ባለሙያ' : 'AMECO Investigator / Field Officer'}</option>
-                    <option value="Institution">{isAm ? 'ኦፊሴላዊ የሚዲያ ተቋም / አሳታሚ' : 'Official Media Outlet / Newsroom Publisher'}</option>
+                    <option value="Institution">{isAm ? 'አጋር ተቋም / የመንግስት ኤጀንሲ' : 'Partner Institution / Public Agency'}</option>
+                    <option value="Publisher">{isAm ? 'የሚዲያ አሳታሚ / የዜና ክፍል' : 'Media Outlet / Newsroom Publisher'}</option>
                     <option value="Administrator">{isAm ? 'የስርዓት አስተዳዳሪ (ዋና አርታዒ)' : 'System Administrator (Root Editorial)'}</option>
                   </select>
                 </div>
@@ -4298,44 +4560,82 @@ export const UserManagement: React.FC<UserManagementProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <ValidatedNameInput
-                  label={role === 'Institution' ? (isAm ? "የሚዲያ ተቋም / ድርጅት ስም" : "Media Outlet / Organization Name") : (isAm ? "ሙሉ ስም" : "Full Name")}
+                  label={
+                    role === 'Institution'
+                      ? (isAm ? 'የተቋም / ኤጀንሲ ስም' : 'Institution / Agency Name')
+                      : role === 'Publisher'
+                      ? (isAm ? 'የሚዲያ ተቋም / የዜና ክፍል ስም' : 'Media Outlet / Newsroom Name')
+                      : (isAm ? 'ሙሉ ስም' : 'Full Name')
+                  }
                   required
                   value={fullName}
                   onChange={setFullName}
-                  placeholder={role === 'Institution' ? (isAm ? "ለምሳሌ፡ ዋልታ ሚዲያ፣ ቢዲዩ ፕሬስ" : "e.g. Walta Media, BDU Press, APHI") : (isAm ? "ሙሉ ስም ያስገቡ" : "Enter full name")}
+                  placeholder={
+                    role === 'Institution'
+                      ? (isAm ? 'ለምሳሌ፡ የአማራ ጤና ኢንስቲትዩት፣ ባህር ዳር ዩኒቨርሲቲ' : 'e.g. Amhara Public Health Institute')
+                      : role === 'Publisher'
+                      ? (isAm ? 'ለምሳሌ፡ ዋልታ ሚዲያ፣ ቢዲዩ ፕሬስ' : 'e.g. Walta Media, BDU Press')
+                      : (isAm ? 'ሙሉ ስም ያስገቡ' : 'Enter full name')
+                  }
                 />
 
                 <FormalEmailInput
-                  label={role === 'Institution' ? (isAm ? "የአርታዒያን / የመገናኛ ኢሜይል አድራሻ" : "Editorial / Contact Email Address") : (isAm ? "የኢሜይል አድራሻ" : "Email Address")}
+                  label={
+                    role === 'Institution'
+                      ? (isAm ? 'የተቋም ኦፊሴላዊ ኢሜይል' : 'Official Institutional Email')
+                      : role === 'Publisher'
+                      ? (isAm ? 'የአርታዒያን / ዜና ክፍል ኢሜይል' : 'Editorial / Newsroom Email')
+                      : (isAm ? 'የኢሜይል አድራሻ' : 'Email Address')
+                  }
                   required
                   value={email}
                   onChange={setEmail}
-                  placeholder={role === 'Institution' ? (isAm ? "ለምሳሌ፡ news@walta.et ወይም press@bdu.edu.et" : "e.g. news@walta.et or press@bdu.edu.et") : (isAm ? "ኢሜይል ያስገቡ (ለምሳሌ፡ officer@ameco.et)" : "Enter email (e.g. officer@ameco.et)")}
+                  placeholder={
+                    role === 'Institution'
+                      ? (isAm ? 'ለምሳሌ፡ contact@aphi.gov.et' : 'e.g. contact@aphi.gov.et')
+                      : role === 'Publisher'
+                      ? (isAm ? 'ለምሳሌ፡ news@walta.et ወይም press@bdu.edu.et' : 'e.g. news@walta.et or press@bdu.edu.et')
+                      : (isAm ? 'ኢሜይል ያስገቡ (ለምሳሌ፡ officer@ameco.et)' : 'Enter email (e.g. officer@ameco.et)')
+                  }
                 />
               </div>
 
-              <div className={role === 'Institution' ? "grid grid-cols-1 sm:grid-cols-2 gap-3" : ""}>
+              <div className={role === 'Institution' || role === 'Publisher' ? "grid grid-cols-1 sm:grid-cols-2 gap-3" : ""}>
                 <div>
                   <InternationalPhoneInput
                     value={phone}
                     onChange={setPhone}
                     required
-                    label={role === 'Institution' ? (isAm ? "የሚዲያ ዴስክ ስልክ ቁጥር" : "Media Desk Phone Number") : (isAm ? "የስልክ ቁጥር" : "Phone Number")}
+                    label={
+                      role === 'Institution'
+                        ? (isAm ? 'የተቋም ቢሮ ስልክ ቁጥር' : 'Agency Office Phone Number')
+                        : role === 'Publisher'
+                        ? (isAm ? 'የሚዲያ ዴስክ ስልክ ቁጥር' : 'Media Desk Phone Number')
+                        : (isAm ? 'የስልክ ቁጥር' : 'Phone Number')
+                    }
                   />
                 </div>
 
-                {role === 'Institution' && (
+                {(role === 'Institution' || role === 'Publisher') && (
                   <div>
                     <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1 text-xs flex items-center gap-1.5">
                       <UserCheck className="w-3.5 h-3.5 text-[#005BAC] dark:text-blue-400" />
-                      <span>{isAm ? 'ተጠሪ ሰው / ግንኙነት መኮንን *' : 'Focal Person / Liaison Officer *'}</span>
+                      <span>
+                        {role === 'Publisher'
+                          ? (isAm ? 'ዋና አርታዒ / ተጠሪ ሰው *' : 'Chief Editor / Focal Person *')
+                          : (isAm ? 'የተቋም ግንኙነት መኮንን / ተጠሪ *' : 'Liaison Officer / Focal Person *')}
+                      </span>
                     </label>
                     <input
                       type="text"
                       required
                       value={focalPersonName}
                       onChange={(e) => setFocalPersonName(e.target.value)}
-                      placeholder={isAm ? "ለምሳሌ፡ ዋና አርታዒ ሰለሞን ወርቁ" : "e.g. Senior Editor Solomon Worku"}
+                      placeholder={
+                        role === 'Publisher'
+                          ? (isAm ? 'ለምሳሌ፡ ዋና አርታዒ ሰለሞን ወርቁ' : 'e.g. Senior Editor Solomon Worku')
+                          : (isAm ? 'ለምሳሌ፡ ዶ/ር በላይነህ መንግስቱ' : 'e.g. Dr. Belayneh Mengistu')
+                      }
                       className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 font-semibold text-xs outline-none focus:ring-2 focus:ring-[#005BAC]/30 transition-colors shadow-2xs"
                     />
                   </div>
@@ -4355,12 +4655,12 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                 />
               </div>
 
-              {/* Department vs Organization Sector */}
+              {/* Department vs Institution Sector vs Publisher Media Classification */}
               {role === 'Institution' ? (
                 <div>
                   <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1 text-xs flex items-center gap-1.5">
-                    <Radio className="w-3.5 h-3.5 text-[#005BAC] dark:text-blue-400" />
-                    <span>{isAm ? 'የሚዲያ ምደባ እና የዜና ዘርፍ' : 'Media Classification & Newsroom Sector'}</span>
+                    <Building2 className="w-3.5 h-3.5 text-[#005BAC] dark:text-blue-400" />
+                    <span>{isAm ? 'የተቋም ዘርፍ / የኤጀንሲ ዓይነት' : 'Institution Sector / Agency Type'}</span>
                     <span className="text-red-500">*</span>
                   </label>
                   <select
@@ -4368,12 +4668,31 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                     onChange={(e) => setOrganizationType(e.target.value)}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 font-semibold text-xs outline-none focus:ring-2 focus:ring-[#005BAC]/30 transition-colors shadow-2xs cursor-pointer"
                   >
-                    <option value="Public Broadcaster (TV & Radio)">{isAm ? 'የህዝብ ብሮድካስተር (ቴሌቪዥንና ሬዲዮ)' : 'Public Broadcaster (TV & Radio - ቴሌቪዥንና ሬዲዮ)'}</option>
-                    <option value="Digital Newsroom & Web Portal">{isAm ? 'ዲጂታል የዜና ክፍልና ድረ-ገጽ' : 'Digital Newsroom & Web Portal (ድረ-ገጽና ማህበራዊ ሚዲያ)'}</option>
-                    <option value="University Press & Academic Desk">{isAm ? 'የዩኒቨርሲቲ ፕሬስና ጥናት' : 'University Press & Academic Research (የዩኒቨርሲቲ ፕሬስ)'}</option>
-                    <option value="Regional Public Health Agency">{isAm ? 'የክልል የህዝብ ጤናና ድንገተኛ ኤጀንሲ' : 'Regional Public Health & Emergency Agency (የጤናና ድንገተኛ ተቋም)'}</option>
-                    <option value="Independent Press & Media House">{isAm ? 'ገለልተኛ የህትመትና የሚዲያ ተቋም' : 'Independent Press & Media House (ገለልተኛ የሚዲያ ተቋም)'}</option>
-                    <option value="Civic & Municipal Information Desk">{isAm ? 'የማዘጋጃ ቤትና የከተማ መረጃ ዴስክ' : 'Civic & Municipal Information Desk (የከተማና ማዘጋጃ ቤት ዴስክ)'}</option>
+                    <option value="Regional Public Health Agency">{isAm ? 'የክልል የህዝብ ጤናና ድንገተኛ ኤጀንሲ' : 'Regional Public Health & Emergency Agency'}</option>
+                    <option value="University & Academic Institution">{isAm ? 'ዩኒቨርሲቲ እና የጥናት ተቋም' : 'University & Academic Institution'}</option>
+                    <option value="Civic & Municipal Information Desk">{isAm ? 'የማዘጋጃ ቤትና የከተማ መረጃ ቢሮ' : 'Civic & Municipal Bureau'}</option>
+                    <option value="Water, Road & Infrastructure Bureau">{isAm ? 'የውሃ፣ መንገድ እና መሠረተ ልማት ቢሮ' : 'Water, Road & Infrastructure Bureau'}</option>
+                    <option value="Justice, Police & Anti-Corruption Bureau">{isAm ? 'የፍትህ፣ ፖሊስ እና ፀረ-ሙስና ተቋም' : 'Justice, Police & Anti-Corruption Bureau'}</option>
+                    <option value="Environmental Protection Agency">{isAm ? 'የአካባቢ ጥበቃ ኤጀንሲ' : 'Environmental Protection Agency'}</option>
+                  </select>
+                </div>
+              ) : role === 'Publisher' ? (
+                <div>
+                  <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1 text-xs flex items-center gap-1.5">
+                    <Radio className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
+                    <span>{isAm ? 'የሚዲያ ምደባ እና የዜና ዘርፍ' : 'Media Classification & Newsroom Sector'}</span>
+                    <span className="text-red-500">*</span>
+                  </label>
+                  <select
+                    value={organizationType}
+                    onChange={(e) => setOrganizationType(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 font-semibold text-xs outline-none focus:ring-2 focus:ring-purple-500/30 transition-colors shadow-2xs cursor-pointer"
+                  >
+                    <option value="Public Broadcaster (TV & Radio)">{isAm ? 'የህዝብ ብሮድካስተር (ቴሌቪዥንና ሬዲዮ)' : 'Public Broadcaster (TV & Radio)'}</option>
+                    <option value="Digital Newsroom & Web Portal">{isAm ? 'ዲጂታል የዜና ክፍልና ድረ-ገጽ' : 'Digital Newsroom & Web Portal'}</option>
+                    <option value="University Press & Academic Desk">{isAm ? 'የዩኒቨርሲቲ ፕሬስና ጥናት' : 'University Press & Academic Desk'}</option>
+                    <option value="Independent Press & Media House">{isAm ? 'ገለልተኛ የህትመትና የሚዲያ ተቋም' : 'Independent Press & Media House'}</option>
+                    <option value="Breaking News & Editorial Desk">{isAm ? 'የሰበር ዜና እና ኤዲቶሪያል ዴስክ' : 'Breaking News & Editorial Desk'}</option>
                   </select>
                 </div>
               ) : role !== 'Citizen' ? (
@@ -4446,23 +4765,39 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                 </div>
               )}
 
-              {/* MEDIA ACCREDITATION & LEGAL CREDENTIALS (FOR INSTITUTIONS / PUBLISHERS) */}
-              {role === 'Institution' && (
-                <div className="p-3.5 bg-gradient-to-br from-blue-50/80 via-indigo-50/60 to-slate-50 dark:from-blue-950/30 dark:via-indigo-950/20 dark:to-slate-900/60 rounded-xl border border-blue-200/90 dark:border-blue-800/60 space-y-3">
+              {/* ACCREDITATION & LEGAL CREDENTIALS (SEPARATE COPY FOR INSTITUTION VS PUBLISHER) */}
+              {(role === 'Institution' || role === 'Publisher') && (
+                <div className={`p-3.5 rounded-xl border space-y-3 ${
+                  role === 'Publisher'
+                    ? 'bg-gradient-to-br from-purple-50/80 via-indigo-50/50 to-slate-50 dark:from-purple-950/30 dark:via-indigo-950/20 dark:to-slate-900/60 border-purple-200/90 dark:border-purple-800/60'
+                    : 'bg-gradient-to-br from-blue-50/80 via-indigo-50/60 to-slate-50 dark:from-blue-950/30 dark:via-indigo-950/20 dark:to-slate-900/60 border-blue-200/90 dark:border-blue-800/60'
+                }`}>
                   <div className="flex items-center justify-between pb-1.5 border-b border-blue-100 dark:border-blue-900/50">
                     <span className="font-bold text-slate-800 dark:text-slate-200 text-xs flex items-center gap-1.5">
-                      <ShieldCheck className="w-4 h-4 text-[#005BAC] dark:text-blue-400" />
-                      <span>{isAm ? 'የሚዲያ እውቅና እና ህጋዊ የምዝገባ ሰነዶች' : 'Media Accreditation & Legal Registration Credentials'}</span>
+                      <ShieldCheck className={`w-4 h-4 ${role === 'Publisher' ? 'text-purple-600 dark:text-purple-400' : 'text-[#005BAC] dark:text-blue-400'}`} />
+                      <span>
+                        {role === 'Publisher'
+                          ? (isAm ? 'የሚዲያ እውቅና እና ህጋዊ የህትመት ፈቃድ' : 'Media Accreditation & Press License Credentials')
+                          : (isAm ? 'የተቋም ምዝገባ እና ህጋዊ ሰነዶች' : 'Institution Charter & Registration Credentials')}
+                      </span>
                     </span>
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 dark:bg-blue-900/60 text-blue-700 dark:text-blue-300">
-                      {isAm ? 'የተረጋገጠ አሳታሚ' : 'Verified Publisher Desk'}
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                      role === 'Publisher'
+                        ? 'bg-purple-100 dark:bg-purple-900/60 text-purple-700 dark:text-purple-300'
+                        : 'bg-blue-100 dark:bg-blue-900/60 text-blue-700 dark:text-blue-300'
+                    }`}>
+                      {role === 'Publisher'
+                        ? (isAm ? 'የተረጋገጠ አሳታሚ' : 'Verified Publisher')
+                        : (isAm ? 'አጋር ተቋም' : 'Partner Institution')}
                     </span>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
-                        {isAm ? 'የሚዲያ ፈቃድ / ምዝገባ ቁጥር *' : 'Media License / Registration No. *'}
+                        {role === 'Publisher'
+                          ? (isAm ? 'የሚዲያ ፈቃድ / ምዝገባ ቁጥር *' : 'Media License / Registration No. *')
+                          : (isAm ? 'የተቋም ምዝገባ / ቻርተር ቁጥር *' : 'Institution Registration / Charter No. *')}
                       </label>
                       <input
                         type="text"

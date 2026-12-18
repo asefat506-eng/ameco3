@@ -31,6 +31,7 @@ interface AssignmentModalProps {
   onClose: () => void;
   report: ReportItem | null;
   responsiblePersons: UserProfile[];
+  institutions?: UserProfile[];
   departments: Department[];
   reports?: ReportItem[];
   onAssignReport: (
@@ -44,6 +45,8 @@ interface AssignmentModalProps {
       notes: string;
       location?: string;
       specialization?: string;
+      institutionId?: string;
+      institutionName?: string;
     }
   ) => void;
 }
@@ -97,6 +100,7 @@ export const AssignmentModal: React.FC<AssignmentModalProps> = ({
   onClose,
   report,
   responsiblePersons,
+  institutions = [],
   departments,
   reports = [],
   onAssignReport,
@@ -125,8 +129,9 @@ export const AssignmentModal: React.FC<AssignmentModalProps> = ({
   const [showLocationPicker, setShowLocationPicker] = useState<boolean>(false);
   const [locationSearch, setLocationSearch] = useState<string>('');
 
-  // Selected Investigator State
+  // Selected Investigator & Optional Partner Institution State
   const [selectedInvestigatorId, setSelectedInvestigatorId] = useState<string>('');
+  const [selectedInstitutionId, setSelectedInstitutionId] = useState<string>(report?.institutionId || '');
 
   // Priority and Deadline state
   const [priority, setPriority] = useState<PriorityLevel>(report?.priority || 'High');
@@ -158,6 +163,7 @@ export const AssignmentModal: React.FC<AssignmentModalProps> = ({
         setSelectedInvestigatorId('');
       }
 
+      setSelectedInstitutionId(report.institutionId || '');
       setPriority(report.assignedTo?.priority || report.priority || 'High');
       setDeadline(report.assignedTo?.deadline || getDefaultDeadline(report.priority || 'High'));
       setNotes(report.assignedTo?.notes || '');
@@ -334,6 +340,8 @@ export const AssignmentModal: React.FC<AssignmentModalProps> = ({
     e.preventDefault();
     if (!selectedInvestigator) return;
 
+    const chosenInstitution = institutions.find((inst) => inst.id === selectedInstitutionId);
+
     onAssignReport(report.id, {
       responsiblePersonId: selectedInvestigator.id,
       responsiblePersonName: selectedInvestigator.fullName,
@@ -343,6 +351,8 @@ export const AssignmentModal: React.FC<AssignmentModalProps> = ({
       notes,
       location: selectedLocation,
       specialization: getInvestigatorSpecialization(selectedInvestigator),
+      institutionId: chosenInstitution?.id,
+      institutionName: chosenInstitution ? (chosenInstitution.institutionName || chosenInstitution.fullName) : undefined,
     });
 
     onClose();
@@ -847,6 +857,44 @@ export const AssignmentModal: React.FC<AssignmentModalProps> = ({
                 className="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-medium outline-none focus:ring-2 focus:ring-[#005BAC]"
               />
             </div>
+          </div>
+
+          {/* OPTIONAL PARTNER INSTITUTION LINKING */}
+          <div className="p-3 bg-blue-50/60 dark:bg-blue-950/30 rounded-xl border border-blue-200/80 dark:border-blue-900/50 space-y-1.5">
+            <label className="font-bold text-slate-800 dark:text-slate-200 text-xs flex items-center justify-between gap-2">
+              <span className="flex items-center space-x-1.5">
+                <Building2 className="w-3.5 h-3.5 text-[#005BAC] dark:text-blue-400" />
+                <span>{isAm ? 'የሚመለከተው አጋር ተቋም (አማራጭ)' : 'Partner Institution to Coordinate With (Optional)'}</span>
+              </span>
+              <span className="text-[10px] font-normal text-slate-500 dark:text-slate-400">
+                {isAm ? 'ለሚስጥራዊ ጉዳይ ባዶ መተው ይችላሉ' : 'Leave blank for confidential tips'}
+              </span>
+            </label>
+            <div className="relative">
+              <select
+                id="select-partner-institution"
+                value={selectedInstitutionId}
+                onChange={(e) => setSelectedInstitutionId(e.target.value)}
+                className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 font-medium outline-none focus:ring-2 focus:ring-[#005BAC] appearance-none cursor-pointer pr-8"
+              >
+                <option value="">
+                  {isAm
+                    ? 'ምንም ተቋም አይገናኝም (ለጊዜው በመርማሪ ብቻ የሚያዝ)'
+                    : 'None — Confidential (Investigator only for now)'}
+                </option>
+                {institutions.map((inst) => (
+                  <option key={inst.id} value={inst.id}>
+                    {(inst.institutionName || inst.fullName)} ({inst.zone || 'Amhara'})
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="w-3.5 h-3.5 absolute right-2.5 top-2.5 text-slate-400 pointer-events-none" />
+            </div>
+            <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-relaxed">
+              {isAm
+                ? 'ተቋም ሲመረጥ ጉዳዩ በተቋሙ ዳሽቦርድ ውስጥ ገብቶ ከተመደበው መርማሪ ጋር በቀጥታ እንዲወያዩ እና መፍትሄ እንዲሰጡ ያስችላል።'
+                : 'Linking an institution displays this case in their portal so they can coordinate directly with the assigned investigator and provide remedial updates.'}
+            </p>
           </div>
 
           {/* DIRECTIVES & EDITORIAL NOTES (COMPACT) */}

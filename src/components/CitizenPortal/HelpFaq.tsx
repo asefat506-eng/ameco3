@@ -19,6 +19,7 @@ import {
   ShieldAlert,
   FileSearch,
   FileUp,
+  X,
 } from 'lucide-react';
 
 interface HelpFaqProps {
@@ -42,8 +43,30 @@ export const HelpFaq: React.FC<HelpFaqProps> = ({ onOpenSubmitModal, onNavigateT
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [openFaqIds, setOpenFaqIds] = useState<string[]>(['faq-1', 'faq-2']);
+  const [collapsedInSearchIds, setCollapsedInSearchIds] = useState<string[]>([]);
+
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const isSearching = normalizedQuery.length > 0;
+
+  const handleSearchChange = (value: string) => {
+    setSearchQuery(value);
+    if (value.trim() === '') {
+      setCollapsedInSearchIds([]);
+    }
+  };
+
+  const clearSearch = () => {
+    setSearchQuery('');
+    setCollapsedInSearchIds([]);
+  };
 
   const toggleFaq = (id: string) => {
+    if (isSearching) {
+      setCollapsedInSearchIds((prev) =>
+        prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+      );
+      return;
+    }
     setOpenFaqIds((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
     );
@@ -203,15 +226,21 @@ export const HelpFaq: React.FC<HelpFaqProps> = ({ onOpenSubmitModal, onNavigateT
     { id: 'whistleblower', label: isAm ? 'የጠቋሚዎች መብት' : 'Whistleblower Rights', icon: ShieldAlert },
   ];
 
+  const matchesSearchQuery = (faq: FaqItem) =>
+    !isSearching ||
+    faq.question.toLowerCase().includes(normalizedQuery) ||
+    faq.answer.toLowerCase().includes(normalizedQuery) ||
+    (faq.bullets && faq.bullets.some((b) => b.toLowerCase().includes(normalizedQuery))) ||
+    (faq.importantNote && faq.importantNote.toLowerCase().includes(normalizedQuery));
+
   const filteredFaqs = faqData.filter((faq) => {
     const matchesCategory = selectedCategory === 'all' || faq.category === selectedCategory;
-    const matchesQuery =
-      searchQuery.trim() === '' ||
-      faq.question.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      faq.answer.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (faq.bullets && faq.bullets.some((b) => b.toLowerCase().includes(searchQuery.toLowerCase())));
-    return matchesCategory && matchesQuery;
+    return matchesCategory && matchesSearchQuery(faq);
   });
+
+  const allCategoryMatchCount = isSearching
+    ? faqData.filter(matchesSearchQuery).length
+    : filteredFaqs.length;
 
   return (
     <div className="space-y-8 pb-16 font-['Poppins',sans-serif] text-slate-800 dark:text-slate-100">
@@ -241,23 +270,34 @@ export const HelpFaq: React.FC<HelpFaqProps> = ({ onOpenSubmitModal, onNavigateT
 
           {/* Search Bar */}
           <div className="relative pt-2 max-w-2xl">
-            <Search className="w-5 h-5 text-slate-400 absolute left-4 top-5" />
+            <Search className="w-5 h-5 text-slate-400 absolute left-4 top-5.5 pointer-events-none" />
             <input
               type="text"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => handleSearchChange(e.target.value)}
               placeholder={
                 isAm
                   ? 'የእገዛ ርዕሶችን፣ ቁልፍ ቃላትን ወይም የግላዊነት ጥያቄዎችን ይፈልጉ...'
                   : 'Search help topics, keywords, or privacy questions...'
               }
-              className="w-full pl-12 pr-4 py-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-slate-900 dark:focus:ring-white shadow-xs"
+              className="w-full pl-12 pr-11 py-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-slate-900 dark:focus:ring-white shadow-xs"
             />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={clearSearch}
+                aria-label={isAm ? 'ፍለጋን አጽዳ' : 'Clear search'}
+                className="absolute right-3 top-4.5 p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
           </div>
         </div>
       </div>
 
-      {/* 4-Step Submission Workflow Cards */}
+      {/* 4-Step Submission Workflow Cards (hidden while actively searching so results appear right under the search bar) */}
+      {!isSearching && (
       <div className="space-y-4">
         <div className="flex items-center justify-between">
           <div>
@@ -348,6 +388,7 @@ export const HelpFaq: React.FC<HelpFaqProps> = ({ onOpenSubmitModal, onNavigateT
           </div>
         </div>
       </div>
+      )}
 
       {/* FAQ Category Pills & Accordions Section */}
       <div className="space-y-6">
@@ -373,6 +414,28 @@ export const HelpFaq: React.FC<HelpFaqProps> = ({ onOpenSubmitModal, onNavigateT
           })}
         </div>
 
+        {/* Search Results Summary Banner */}
+        {isSearching && (
+          <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-xl bg-blue-50/80 dark:bg-blue-950/30 border border-blue-200/80 dark:border-blue-900/60 text-xs">
+            <span className="font-semibold text-slate-700 dark:text-slate-200">
+              {isAm
+                ? `ለ «${searchQuery.trim()}» ${filteredFaqs.length} ተዛማጅ ውጤት(ቶች) ተገኝተዋል`
+                : `${filteredFaqs.length} matching result${filteredFaqs.length === 1 ? '' : 's'} found for "${searchQuery.trim()}"`}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                clearSearch();
+                setSelectedCategory('all');
+              }}
+              className="font-bold text-[#005BAC] dark:text-blue-400 hover:underline flex items-center space-x-1 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+              <span>{isAm ? 'ፍለጋን አጽዳ' : 'Clear search'}</span>
+            </button>
+          </div>
+        )}
+
         {/* FAQs Accordion List */}
         <div className="space-y-3">
           {filteredFaqs.length === 0 ? (
@@ -386,10 +449,37 @@ export const HelpFaq: React.FC<HelpFaqProps> = ({ onOpenSubmitModal, onNavigateT
                   ? 'እባክዎ የፍለጋ ቃላትዎን ያስተካክሉ ወይም የምድብ ማጣሪያውን ይቀይሩ።'
                   : 'Try adjusting your search keywords or switching category filters.'}
               </p>
+              <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
+                {selectedCategory !== 'all' && allCategoryMatchCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedCategory('all')}
+                    className="px-4 py-2 rounded-xl bg-[#005BAC] hover:bg-blue-700 text-white text-xs font-bold transition-colors cursor-pointer"
+                  >
+                    {isAm
+                      ? `በሁሉም ርዕሶች ፈልግ (${allCategoryMatchCount})`
+                      : `Search all topics (${allCategoryMatchCount})`}
+                  </button>
+                )}
+                {(isSearching || selectedCategory !== 'all') && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clearSearch();
+                      setSelectedCategory('all');
+                    }}
+                    className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition-colors cursor-pointer"
+                  >
+                    {isAm ? 'ማጣሪያዎችን አጽዳ' : 'Clear filters'}
+                  </button>
+                )}
+              </div>
             </div>
           ) : (
             filteredFaqs.map((faq) => {
-              const isOpen = openFaqIds.includes(faq.id);
+              const isOpen = isSearching
+                ? !collapsedInSearchIds.includes(faq.id)
+                : openFaqIds.includes(faq.id);
               return (
                 <div
                   key={faq.id}

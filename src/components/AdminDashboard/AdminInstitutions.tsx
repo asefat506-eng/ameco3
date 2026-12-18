@@ -75,6 +75,7 @@ interface AdminInstitutionsProps {
   onVerifyChannel?: (channelId: string, status: ChannelVerificationStatus, reason?: string) => void;
   onDeleteChannel?: (channelId: string) => void;
   initialSelectedInstitutionId?: string | null;
+  roleMode?: 'Publisher' | 'Institution';
 }
 
 export const AdminInstitutions: React.FC<AdminInstitutionsProps> = ({
@@ -90,18 +91,31 @@ export const AdminInstitutions: React.FC<AdminInstitutionsProps> = ({
   onVerifyChannel,
   onDeleteChannel,
   initialSelectedInstitutionId,
+  roleMode,
 }) => {
   const { language } = useLanguage();
   const isAm = language === 'am';
+  const isPublisherMode = roleMode === 'Publisher';
 
-  // All registered institutions
+  // Strictly scoped and deduplicated directory accounts
   const institutions = useMemo(() => {
-    return users.filter((u) => u.role === 'Institution' || u.role === 'Publisher');
-  }, [users]);
-  const hasInstitutionAccounts = institutions.some((user) => user.role === 'Institution');
+    const seen = new Set<string>();
+    return users.filter((u) => {
+      if (!u || !u.id || seen.has(u.id)) return false;
+      const matchesRole = roleMode
+        ? u.role === roleMode
+        : u.role === 'Institution' || u.role === 'Publisher';
+      if (!matchesRole) return false;
+      seen.add(u.id);
+      return true;
+    });
+  }, [users, roleMode]);
   const directoryAccountLabel = isAm
-    ? (hasInstitutionAccounts ? 'ተቋም' : 'አሳታሚ (ሚዲያ)')
-    : (hasInstitutionAccounts ? 'Institution' : 'Publisher');
+    ? (isPublisherMode ? 'አሳታሚ' : 'ተቋም')
+    : (isPublisherMode ? 'Publisher' : 'Institution');
+  const directoryAccountPluralLabel = isAm
+    ? (isPublisherMode ? 'አሳታሚዎች' : 'ተቋማት')
+    : (isPublisherMode ? 'Publishers' : 'Institutions');
   const getAccountDisplayName = (user: UserProfile) =>
     user.role === 'Publisher' ? user.fullName : user.institutionName || user.fullName;
 
@@ -294,17 +308,31 @@ export const AdminInstitutions: React.FC<AdminInstitutionsProps> = ({
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-8 shadow-sm relative overflow-hidden">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 relative z-10">
           <div className="space-y-2">
-            <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-blue-50 dark:bg-blue-950/70 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300 text-xs font-mono font-bold">
+            <div className={`inline-flex items-center space-x-2 px-3 py-1 rounded-full text-xs font-mono font-bold border ${
+              isPublisherMode
+                ? 'bg-purple-50 dark:bg-purple-950/70 border-purple-200 dark:border-purple-800 text-purple-700 dark:text-purple-300'
+                : 'bg-blue-50 dark:bg-blue-950/70 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300'
+            }`}>
               <Building2 className="w-3.5 h-3.5" />
-              <span>{isAm ? `አጋር ኤጀንሲ እና የ${directoryAccountLabel} ዴስክ` : `Partner Agency & ${directoryAccountLabel} Desk`}</span>
+              <span>
+                {isPublisherMode
+                  ? (isAm ? 'የሚዲያ ዜና ክፍል እና አሳታሚዎች ዴስክ' : 'Media Newsroom & Publisher Desk')
+                  : (isAm ? 'አጋር ኤጀንሲ እና የተቋማት ዴስክ' : 'Partner Agency & Institution Desk')}
+              </span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
-              {isAm ? `የ${directoryAccountLabel} መረብ እና ኦፊሴላዊ ግንኙነቶች` : `${directoryAccountLabel} Network & Official Communications`}
+              {isAm
+                ? `የ${directoryAccountPluralLabel} መረብ እና ኦፊሴላዊ ግንኙነቶች`
+                : `${directoryAccountLabel} Network & Official Communications`}
             </h1>
             <p className="text-slate-600 dark:text-slate-400 text-xs sm:text-sm max-w-2xl">
-              {isAm
-                ? 'በአማራ ክልል ውስጥ የተረጋገጡ የመንግስት ቢሮዎች፣ ዩኒቨርሲቲዎች፣ የጤና ተቋማት እና ክልላዊ አጋር ኤጀንሲዎች ዝርዝር ከ1-ለ-1 አስተዳደራዊ የግንኙነት መስመር ጋር።'
-                : 'Directory of verified public bureaus, universities, healthcare centers, and regional agencies across Amhara Region with dedicated 1-on-1 administrative communication lines.'}
+              {isPublisherMode
+                ? (isAm
+                    ? 'በአማራ ክልል ውስጥ የተረጋገጡ የቴሌቪዥን፣ የሬዲዮ፣ የዲጂታል ዜና ክፍሎች እና የሚዲያ አሳታሚዎች ዝርዝር ከ1-ለ-1 የግንኙነት መስመር ጋር።'
+                    : 'Directory of verified TV, radio, digital newsrooms, and media publishers authorized to broadcast official bulletins with direct 1-on-1 communication lines.')
+                : (isAm
+                    ? 'በአማራ ክልል ውስጥ የተረጋገጡ የመንግስት ቢሮዎች፣ ዩኒቨርሲቲዎች፣ የጤና ተቋማት እና ክልላዊ አጋር ኤጀንሲዎች ዝርዝር ከ1-ለ-1 አስተዳደራዊ የግንኙነት መስመር ጋር።'
+                    : 'Directory of verified public bureaus, universities, healthcare centers, and regional agencies across Amhara Region with dedicated 1-on-1 administrative communication lines.')}
             </p>
           </div>
 
@@ -355,11 +383,13 @@ export const AdminInstitutions: React.FC<AdminInstitutionsProps> = ({
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-6 pt-6 border-t border-slate-100 dark:border-zinc-800">
           <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-zinc-950/60 border border-slate-200/80 dark:border-zinc-800">
             <span className="text-[10px] font-mono uppercase text-slate-500 dark:text-slate-400 font-bold block">
-              {isAm ? `ጠቅላላ ${directoryAccountLabel}` : `Total ${directoryAccountLabel}s`}
+              {isAm ? `ጠቅላላ ${directoryAccountPluralLabel}` : `Total ${directoryAccountPluralLabel}`}
             </span>
             <div className="flex items-baseline space-x-2 mt-1">
               <span className="text-xl font-black text-slate-900 dark:text-white">{institutions.length}</span>
-              <span className="text-[10px] font-bold text-slate-400 font-mono">{isAm ? 'ኤጀንሲዎች' : 'Agencies'}</span>
+              <span className="text-[10px] font-bold text-slate-400 font-mono">
+                {isPublisherMode ? (isAm ? 'ሚዲያዎች' : 'Newsrooms') : (isAm ? 'ኤጀንሲዎች' : 'Agencies')}
+              </span>
             </div>
           </div>
 

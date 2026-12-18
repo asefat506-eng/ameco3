@@ -592,6 +592,30 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
                   </button>
 
                   <button
+                    id="btn-admin-nav-publishers"
+                    onClick={() => {
+                      setActiveTab('publishers');
+                      onClose();
+                    }}
+                    className={`w-full text-left px-3.5 py-2.5 rounded-xl text-xs font-semibold flex items-center justify-between transition-all ${
+                      activeTab === 'publishers'
+                        ? 'bg-slate-900 text-white dark:bg-zinc-800 dark:text-white font-bold'
+                        : 'text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-900'
+                    }`}
+                  >
+                    <div className="flex items-center space-x-2.5">
+                      <Radio className="w-4 h-4 text-purple-500 dark:text-purple-400" />
+                      <span>{isAm ? 'አሳታሚዎች (ሚዲያ)' : 'Publishers'}</span>
+                    </div>
+                    <div className="flex items-center space-x-1.5">
+                      <span className="px-1.5 py-0.5 text-[9px] font-bold rounded-md bg-purple-100 dark:bg-purple-950/80 text-purple-700 dark:text-purple-300 font-mono">
+                        {isAm ? 'ዝርዝር እና ውይይት' : 'Directory & Chat'}
+                      </span>
+                      <ChevronRight className="w-3.5 h-3.5 opacity-60" />
+                    </div>
+                  </button>
+
+                  <button
                     id="btn-admin-nav-institutions"
                     onClick={() => {
                       setActiveTab('institutions');
@@ -605,7 +629,7 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
                   >
                     <div className="flex items-center space-x-2.5">
                       <Building2 className="w-4 h-4 text-blue-500 dark:text-blue-400" />
-                      <span>{isAm ? 'አሳታሚዎች (ሚዲያዎች)' : 'Publishers'}</span>
+                      <span>{isAm ? 'ተቋማት (ኤጀንሲዎች)' : 'Institutions'}</span>
                     </div>
                     <div className="flex items-center space-x-1.5">
                       <span className="px-1.5 py-0.5 text-[9px] font-bold rounded-md bg-blue-100 dark:bg-blue-950/80 text-blue-700 dark:text-blue-300 font-mono">

@@ -123,8 +123,54 @@ export const InstitutionDashboard: React.FC<InstitutionDashboardProps> = ({
       'Infrastructure': 'መሰረተ ልማት',
       'Public Safety': 'የህዝብ ደህንነት',
       'Agriculture': 'ግብርና',
+      'Justice & Anti-Corruption': 'ፍትህ እና ፀረ-ሙስና',
+      'Municipal & Civic Services': 'የከተማ እና ማዘጋጃ ቤት አገልግሎት',
     };
     return map[cat] || cat;
+  };
+
+  const getInstitutionDisplayName = (rawName?: string) => {
+    const name = rawName || '';
+    if (!isAm) return name;
+    const nameMap: Record<string, string> = {
+      'Amhara Public Health Institute': 'የአማራ ክልል ህብረተሰብ ጤና ኢንስቲትዩት',
+      'Amhara Regional Water & Energy Bureau': 'የአማራ ክልል ውሃና ኢነርጂ ቢሮ',
+      'Bahir Dar City Administration & Municipal Bureau': 'የባህር ዳር ከተማ አስተዳደርና ማዘጋጃ ቤት',
+      'Amhara Ethics & Anti-Corruption Commission': 'የአማራ ክልል ሥነ-ምግባርና ፀረ-ሙስና ኮሚሽን',
+      'Amhara Environmental Protection Authority': 'የአማራ ክልል አካባቢ ጥበቃ ባለሥልጣን',
+      'Amhara Regional Education Bureau': 'የአማራ ክልል ትምህርት ቢሮ',
+      'Amhara Road & Transport Authority': 'የአማራ ክልል መንገድና ትራንስፖርት ባለሥልጣን',
+      'Bahir Dar University': 'ባህር ዳር ዩኒቨርሲቲ',
+      'AMECO Broadcast Desk (TV & Radio)': 'አሚኮ ብሮድካስት ዴስክ (ቴሌቪዥን እና ሬዲዮ)',
+      'AMECO Web & Social Media Desk': 'አሚኮ ዲጂታል እና ማህበራዊ ሚዲያ ዴስክ',
+      'AMECO Breaking News Desk': 'አሚኮ የሰበር ዜና ዴስክ',
+      'AMECO Central Broadcast News Desk': 'አሚኮ ማዕከላዊ የብሮድካስት ዜና ክፍል',
+      'AMECO Digital & Web News Desk': 'አሚኮ ዲጂታል እና ድረ-ገጽ ዜና ክፍል',
+      'AMECO Breaking News & Editorial Desk': 'አሚኮ ሰበር ዜና እና ኤዲቶሪያል ክፍል',
+    };
+    return nameMap[name] || name;
+  };
+
+  const getInstitutionCategoryLabel = (rawCat?: string) => {
+    if (!isAm) return rawCat || 'Regional Agency';
+    if (!rawCat) return 'ክልላዊ ተቋም';
+    const catMap: Record<string, string> = {
+      'Regional Public Health Agency': 'የክልል የህዝብ ጤናና ድንገተኛ ኤጀንሲ',
+      'Regional Public Health & Emergency Agency': 'የክልል የህዝብ ጤናና ድንገተኛ ኤጀንሲ',
+      'Water, Road & Infrastructure Bureau': 'የውሃ፣ መንገድ እና መሠረተ ልማት ቢሮ',
+      'Civic & Municipal Bureau': 'የከተማ አስተዳደርና ማዘጋጃ ቤት ቢሮ',
+      'Civic & Municipal Information Desk': 'የማዘጋጃ ቤትና የከተማ መረጃ ቢሮ',
+      'Justice, Police & Anti-Corruption Bureau': 'የፍትህ፣ ፖሊስ እና ፀረ-ሙስና ተቋም',
+      'Environmental Protection Agency': 'የአካባቢ ጥበቃ ኤጀንሲ',
+      'University & Academic Institution': 'ዩኒቨርሲቲ እና የትምህርት ተቋም',
+      'Public Broadcaster': 'የህዝብ ብሮድካስተር',
+      'Public Broadcaster (TV & Radio)': 'የህዝብ ብሮድካስተር (ቴሌቪዥንና ሬዲዮ)',
+      'Digital Newsroom': 'ዲጂታል የዜና ክፍል',
+      'Digital Newsroom & Web Portal': 'ዲጂታል የዜና ክፍልና ድረ-ገጽ',
+      'Editorial Board': 'ኤዲቶሪያል ቦርድ',
+      'Regional Agency': 'ክልላዊ ተቋም',
+    };
+    return catMap[rawCat] || rawCat;
   };
 
   const getZoneLabel = (zVal: string, fallbackLabel?: string) => {
@@ -145,6 +191,18 @@ export const InstitutionDashboard: React.FC<InstitutionDashboardProps> = ({
       'Gambella Region': 'ጋምቤላ ክልል',
       'Harari Region': 'ሐረሪ ክልል',
       'Bahir Dar Special Zone': 'ባህር ዳር ልዩ ዞን',
+      'North Shewa': 'ሰሜን ሸዋ',
+      'South Wollo': 'ደቡብ ወሎ',
+      'Central Gondar': 'ማዕከላዊ ጎንደር',
+      'North Gondar': 'ሰሜን ጎንደር',
+      'West Gondar': 'ምዕራብ ጎንደር',
+      'South Gondar': 'ደቡብ ጎንደር',
+      'East Gojjam': 'ምሥራቅ ጎጃም',
+      'West Gojjam': 'ምዕራብ ጎጃም',
+      'North Wollo': 'ሰሜን ወሎ',
+      'Awi Zone': 'አዊ ዞን',
+      'Wag Hemra': 'ዋግ ኽምራ',
+      'Oromia Special Zone': 'ኦሮሚያ ልዩ ዞን',
       'Others...': 'ሌሎች... (ልዩ ክልል/ከተማ/ዲያስፖራ ይጥቀሱ)',
     };
     return zoneMap[zVal] || fallbackLabel || zVal;
@@ -234,9 +292,29 @@ export const InstitutionDashboard: React.FC<InstitutionDashboardProps> = ({
     }
   };
 
-  // Form states for publishing new trending news
+  const getDefaultNoticeCategory = () => {
+    const sector = `${currentUser.institutionCategory || ''} ${currentUser.institutionName || ''}`.toLowerCase();
+    if (sector.includes('anti-corruption') || sector.includes('justice') || sector.includes('police')) {
+      return 'Justice & Anti-Corruption';
+    }
+    if (sector.includes('municipal') || sector.includes('city administration') || sector.includes('civic')) {
+      return 'Municipal & Civic Services';
+    }
+    if (sector.includes('water') || sector.includes('environment')) {
+      return 'Environment & Water';
+    }
+    if (sector.includes('road') || sector.includes('transport') || sector.includes('infrastructure')) {
+      return 'Infrastructure';
+    }
+    if (sector.includes('education') || sector.includes('university')) {
+      return 'Education & Innovation';
+    }
+    return 'Public Health';
+  };
+
+  // Form states for publishing new trending news / official notices
   const [title, setTitle] = useState('');
-  const [category, setCategory] = useState('Public Health');
+  const [category, setCategory] = useState(getDefaultNoticeCategory);
   const [description, setDescription] = useState('');
   const [zone, setZone] = useState(currentUser.zone || 'Bahir Dar Special Zone');
   const [imageUrl, setImageUrl] = useState('');
@@ -382,7 +460,52 @@ export const InstitutionDashboard: React.FC<InstitutionDashboardProps> = ({
 
   const isApproved = currentUser.isApprovedInstitution ?? currentUser.verified ?? true;
   const isPublisher = currentUser.role === 'Publisher';
-  const publisherDisplayName = isPublisher ? currentUser.fullName : currentUser.institutionName || currentUser.fullName;
+  const rawPublisherDisplayName = isPublisher ? currentUser.fullName : currentUser.institutionName || currentUser.fullName;
+  const publisherDisplayName = getInstitutionDisplayName(rawPublisherDisplayName);
+  const institutionCategoryDisplay = getInstitutionCategoryLabel(currentUser.institutionCategory);
+  const institutionZoneDisplay = getZoneLabel(currentUser.zone);
+
+  const getNoticeTitlePlaceholder = () => {
+    const sector = `${currentUser.institutionCategory || ''} ${currentUser.institutionName || ''}`.toLowerCase();
+    if (isPublisher) {
+      return isAm
+        ? 'ለምሳሌ፡ አሚኮ በምርመራ የተረጋገጠ ልዩ ዘገባ አቀረበ...'
+        : 'e.g., AMECO Releases Verified Investigation Update...';
+    }
+    if (sector.includes('anti-corruption') || sector.includes('justice')) {
+      return isAm
+        ? 'ለምሳሌ፡ የአማራ ክልል ሥነ-ምግባርና ፀረ-ሙስና ኮሚሽን ይፋዊ ማሳሰቢያ አወጣ...'
+        : 'e.g., Amhara Ethics & Anti-Corruption Commission Issues Official Notice...';
+    }
+    if (sector.includes('water')) {
+      return isAm
+        ? 'ለምሳሌ፡ በጥገና ምክንያት የውሃ አገልግሎት መቋረጥ ማስታወቂያ...'
+        : 'e.g., Amhara Water & Energy Bureau Issues Maintenance Service Notice...';
+    }
+    if (sector.includes('municipal') || sector.includes('city')) {
+      return isAm
+        ? 'ለምሳሌ፡ የባህር ዳር ከተማ አስተዳደር የጽዳትና አገልግሎት ማስታወቂያ...'
+        : 'e.g., Bahir Dar City Administration Releases Civic Service Advisory...';
+    }
+    if (sector.includes('environment')) {
+      return isAm
+        ? 'ለምሳሌ፡ የአካባቢ ጥበቃ ባለሥልጣን የብክለት ቁጥጥር መመሪያ አወጣ...'
+        : 'e.g., Amhara Environmental Protection Authority Issues Compliance Notice...';
+    }
+    if (sector.includes('education')) {
+      return isAm
+        ? 'ለምሳሌ፡ የአማራ ክልል ትምህርት ቢሮ ወቅታዊ የትምህርት ማስታወቂያ...'
+        : 'e.g., Amhara Regional Education Bureau Issues Academic Advisory...';
+    }
+    if (sector.includes('road') || sector.includes('transport')) {
+      return isAm
+        ? 'ለምሳሌ፡ የመንገድና ትራንስፖርት ባለሥልጣን የመንገድ ዝግ እና ደህንነት ማስታወቂያ...'
+        : 'e.g., Amhara Road & Transport Authority Issues Traffic & Road Advisory...';
+    }
+    return isAm
+      ? `ለምሳሌ፡ ${publisherDisplayName} ወቅታዊ ይፋዊ ማሳሰቢያ አወጣ...`
+      : `e.g., ${rawPublisherDisplayName} Releases Official Public Advisory...`;
+  };
 
   // Filter news published by this institution
   const myNewsList = trendingNews.filter(
@@ -574,9 +697,13 @@ export const InstitutionDashboard: React.FC<InstitutionDashboardProps> = ({
                 {isAm ? 'የመጀመሪያ ጊዜ የደህንነት ማስተካከያ ያስፈልጋል' : 'First-Time Security Setup Required'}
               </span>
               <p className="text-amber-800 dark:text-amber-300 mt-0.5">
-                {isAm
-                  ? 'የአሳታሚ አካውንትዎ በሲስተም ነባሪ የይለፍ ቃል ስራ ላይ ነው። እባክዎ ከመቀጠልዎ በፊት አዲስ ጠንካራ የይለፍ ቃል ይቀይሩ።'
-                  : 'Your Publisher account is currently active with a system default password. Please update to a private, strong password before continuing.'}
+                {isPublisher
+                  ? (isAm
+                      ? 'የአሳታሚ አካውንትዎ በሲስተም ነባሪ የይለፍ ቃል ስራ ላይ ነው። እባክዎ ከመቀጠልዎ በፊት አዲስ ጠንካራ የይለፍ ቃል ይቀይሩ።'
+                      : 'Your Publisher account is currently active with a system default password. Please update to a private, strong password before continuing.')
+                  : (isAm
+                      ? 'የተቋም አካውንትዎ በሲስተም ነባሪ የይለፍ ቃል ስራ ላይ ነው። እባክዎ ከመቀጠልዎ በፊት አዲስ ጠንካራ የይለፍ ቃል ይቀይሩ።'
+                      : 'Your Institution account is currently active with a system default password. Please update to a private, strong password before continuing.')}
               </p>
             </div>
           </div>
@@ -607,12 +734,12 @@ export const InstitutionDashboard: React.FC<InstitutionDashboardProps> = ({
           <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 dark:text-slate-400 font-mono pt-1">
             <span className="flex items-center space-x-1">
               <Briefcase className="w-3.5 h-3.5 text-slate-400" />
-              <span>{currentUser.institutionCategory || (isAm ? 'ክልላዊ ተቋም' : 'Regional Agency')}</span>
+              <span>{institutionCategoryDisplay}</span>
             </span>
             <span>•</span>
             <span className="flex items-center space-x-1">
               <MapPin className="w-3.5 h-3.5 text-slate-400" />
-              <span>{currentUser.zone}</span>
+              <span>{institutionZoneDisplay}</span>
             </span>
             <span>•</span>
             <span className="flex items-center space-x-1 text-emerald-600 dark:text-emerald-400 font-bold">
@@ -632,7 +759,11 @@ export const InstitutionDashboard: React.FC<InstitutionDashboardProps> = ({
             {isApproved ? (
               <div className="px-4 py-2 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs font-bold flex items-center space-x-2 shadow-xs">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                <span>{isAm ? 'ዜና ማተም ነጻ ነው' : 'News Publishing Enabled'}</span>
+                <span>
+                  {isPublisher
+                    ? (isAm ? 'ዜና ማተም ነጻ ነው' : 'News Publishing Enabled')
+                    : (isAm ? 'ይፋዊ ምላሽ እና ማስታወቂያ ነጻ ነው' : 'Official Notices & Responses Enabled')}
+                </span>
               </div>
             ) : (
               <div className="px-4 py-2 rounded-2xl bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300 text-xs font-bold flex items-center space-x-2 shadow-xs">
@@ -652,7 +783,11 @@ export const InstitutionDashboard: React.FC<InstitutionDashboardProps> = ({
             }`}
           >
             <PlusCircle className="w-4 h-4 text-amber-300" />
-            <span>{isAm ? 'ወቅታዊ ዜና አሳትም' : 'Publish Trending News'}</span>
+            <span>
+              {isPublisher
+                ? (isAm ? 'ወቅታዊ ዜና አሳትም' : 'Publish Trending News')
+                : (isAm ? 'ይፋዊ ማስታወቂያ አውጣ' : 'Issue Official Notice')}
+            </span>
           </button>
         </div>
       </div>
@@ -686,7 +821,11 @@ export const InstitutionDashboard: React.FC<InstitutionDashboardProps> = ({
             }`}
           >
             <Newspaper className="w-4 h-4" />
-            <span>{isAm ? `የታተሙ ዜናዎች (${myNewsList.length})` : `My Published Bulletins (${myNewsList.length})`}</span>
+            <span>
+              {isPublisher
+                ? (isAm ? `የታተሙ ዜናዎች (${myNewsList.length})` : `My Published Bulletins (${myNewsList.length})`)
+                : (isAm ? `የተመደቡ ጉዳዮች እና ማስታወቂያዎች (${institutionCases.length + myNewsList.length})` : `Assigned Cases & Notices (${institutionCases.length + myNewsList.length})`)}
+            </span>
           </button>
 
           <button
@@ -699,7 +838,11 @@ export const InstitutionDashboard: React.FC<InstitutionDashboardProps> = ({
             }`}
           >
             <PlusCircle className="w-4 h-4" />
-            <span>{isAm ? 'ዜና ፍጠር እና አሳትም' : 'Create & Publish News'}</span>
+            <span>
+              {isPublisher
+                ? (isAm ? 'ዜና ፍጠር እና አሳትም' : 'Create & Publish News')
+                : (isAm ? 'ይፋዊ ማስታወቂያ አውጣ' : 'Issue Official Notice')}
+            </span>
           </button>
 
           <button
@@ -743,9 +886,24 @@ export const InstitutionDashboard: React.FC<InstitutionDashboardProps> = ({
         )}
       </div>
 
-      {/* TAB 1: MY PUBLISHED NEWS */}
+      {/* TAB 1: MY PUBLISHED NEWS / ASSIGNED CASES & NOTICES */}
       {activeTab === 'published' && (
         <div className="space-y-4">
+          {!isPublisher && institutionCases.length === 0 && (
+            <section className="bg-blue-50/70 dark:bg-blue-950/30 rounded-2xl border border-blue-200 dark:border-blue-900/60 p-4 sm:p-5 flex items-start gap-3">
+              <Briefcase className="w-5 h-5 text-[#005BAC] dark:text-blue-400 shrink-0 mt-0.5" />
+              <div>
+                <h2 className="font-bold text-sm text-slate-900 dark:text-white">
+                  {isAm ? 'የተመደቡ የምርመራ መዝገቦች እና ከመርማሪ ጋር መወያያ' : 'Assigned Investigation Cases & Investigator Direct Chat'}
+                </h2>
+                <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 leading-relaxed">
+                  {isAm
+                    ? 'አስተዳዳሪው ከተቋምዎ ጋር የተያያዘ የዜጎች ጥቆማ ሲያገናኝ እና መርማሪ ሲመድብለት፣ ዝርዝሩ እና ከመርማሪው ጋር በቀጥታ የሚወያዩበት መስመር እዚህ ይከፈታል። ለህዝብ አስቸኳይ ማሳሰቢያ ወይም ምላሽ ለማውጣት ደግሞ «ይፋዊ ማስታወቂያ አውጣ» ይጠቀሙ።'
+                    : 'Whenever an AMECO Administrator links a citizen report to your institution and assigns an investigator, the case file and direct investigator chat box appear here automatically. Use "Issue Official Notice" to share public advisories or institutional clarifications.'}
+                </p>
+              </div>
+            </section>
+          )}
           {institutionCases.length > 0 && (
             <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-4">
               <div className="flex items-center justify-between gap-3">
@@ -839,7 +997,7 @@ export const InstitutionDashboard: React.FC<InstitutionDashboardProps> = ({
                             </div>
                           )}
 
-                          {caseItem.status !== 'Published' && (
+                          {isPublisher && caseItem.status !== 'Published' && (
                             <div className="pt-2">
                               <button
                                 type="button"
@@ -893,7 +1051,9 @@ export const InstitutionDashboard: React.FC<InstitutionDashboardProps> = ({
             <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-12 text-center space-y-3">
               <Newspaper className="w-12 h-12 text-slate-400 dark:text-slate-600 mx-auto" />
               <h3 className="text-base font-bold text-slate-800 dark:text-slate-200">
-                {isAm ? 'እስካሁን የታተመ ዜና የለም' : 'No Published News Yet'}
+                {isPublisher
+                  ? (isAm ? 'እስካሁን የታተመ ዜና የለም' : 'No Published News Yet')
+                  : (isAm ? 'እስካሁን የወጣ ይፋዊ ማስታወቂያ የለም' : 'No Official Notices Issued Yet')}
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
                 {isPublisher
@@ -901,15 +1061,17 @@ export const InstitutionDashboard: React.FC<InstitutionDashboardProps> = ({
                       ? 'እስካሁን ምንም ወቅታዊ ዜና አላተሙም። የመጀመሪያውን ይፋዊ ዜና ለማተም «ዜና ፍጠር እና አሳትም» የሚለውን ይጫኑ።'
                       : 'You have not published any trending news bulletins yet. Click "Create & Publish News" to publish your first public release.')
                   : (isAm
-                      ? 'ተቋምዎ እስካሁን ምንም ወቅታዊ ዜና አላተመም። የመጀመሪያውን ይፋዊ ዜና ለማተም «ዜና ፍጠር እና አሳትም» የሚለውን ይጫኑ።'
-                      : 'Your institution has not published any trending news bulletins yet. Click "Create & Publish News" to publish your first public release.')}
+                      ? 'ተቋምዎ እስካሁን ይፋዊ የህዝብ ማስታወቂያ ወይም ምላሽ አላወጣም። የመጀመሪያውን ማስታወቂያ ለማውጣት «ይፋዊ ማስታወቂያ አውጣ» የሚለውን ይጫኑ።'
+                      : 'Your institution has not issued any public notices or official clarifications yet. Click "Issue Official Notice" to publish an advisory.')}
               </p>
               {isApproved && (
                 <button
                   onClick={() => setActiveTab('create')}
                   className="px-4 py-2 bg-[#005BAC] hover:bg-blue-800 text-white text-xs font-bold rounded-xl shadow cursor-pointer transition-transform active:scale-95"
                 >
-                  {isAm ? 'የመጀመሪያውን ዜና አሳትም' : 'Publish First News Post'}
+                  {isPublisher
+                    ? (isAm ? 'የመጀመሪያውን ዜና አሳትም' : 'Publish First News Post')
+                    : (isAm ? 'የመጀመሪያውን ማስታወቂያ አውጣ' : 'Issue First Official Notice')}
                 </button>
               )}
             </div>
@@ -1152,7 +1314,7 @@ export const InstitutionDashboard: React.FC<InstitutionDashboardProps> = ({
         </div>
       )}
 
-      {/* TAB 2: CREATE & PUBLISH NEWS */}
+      {/* TAB 2: CREATE & PUBLISH NEWS / ISSUE OFFICIAL NOTICE */}
       {activeTab === 'create' && (
         <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-6 sm:p-8 shadow-xl max-w-3xl space-y-6">
           <div className="border-b border-slate-100 dark:border-slate-800 pb-4">
@@ -1161,13 +1323,17 @@ export const InstitutionDashboard: React.FC<InstitutionDashboardProps> = ({
               <span>
                 {isPublisher
                   ? (isAm ? 'ወቅታዊ ዜና አሳትም' : 'Publish Trending News')
-                  : (isAm ? 'የተቋም ወቅታዊ ዜና አሳትም' : 'Publish Institutional Trending News')}
+                  : (isAm ? 'ይፋዊ የተቋም ማስታወቂያ / ምላሽ አውጣ' : 'Issue Official Institutional Notice / Advisory')}
               </span>
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              {isAm
-                ? 'እዚህ የሚታተሙ ዜናዎች በዜጎች ፖርታል ላይ ወዲያውኑ ለክልሉ ህዝብ የሚታዩ ሲሆን ከይፋዊ የማህበራዊ ሚዲያ ፖስቶችዎ/ቪዲዮዎችዎ ጋር በቀጥታ ይገናኛሉ።'
-                : 'News items published here will be displayed immediately to regional citizens on the Citizens Portal and link directly to your official social media posts/videos.'}
+              {isPublisher
+                ? (isAm
+                    ? 'እዚህ የሚታተሙ ዜናዎች በዜጎች ፖርታል ላይ ወዲያውኑ ለክልሉ ህዝብ የሚታዩ ሲሆን ከይፋዊ የማህበራዊ ሚዲያ ፖስቶችዎ/ቪዲዮዎችዎ ጋር በቀጥታ ይገናኛሉ።'
+                    : 'News items published here will be displayed immediately to regional citizens on the Citizens Portal and link directly to your official social media posts/videos.')
+                : (isAm
+                    ? 'እዚህ የሚወጡ የተቋም ይፋዊ ማስታወቂያዎች እና የህዝብ ማሳሰቢያዎች (ለምሳሌ የጤና ማሳሰቢያ፣ የውሃ/መንገድ ማስታወቂያ ወይም ይፋዊ ማብራሪያ) በዜጎች ፖርታል ላይ ወዲያውኑ ይታያሉ።'
+                    : 'Official notices and public advisories issued here (e.g., health alerts, utility outages, or institutional responses) appear on the Citizens Portal as verified agency updates.')}
             </p>
           </div>
 
@@ -1181,20 +1347,16 @@ export const InstitutionDashboard: React.FC<InstitutionDashboardProps> = ({
           <form onSubmit={handleSubmitNews} className="space-y-4 text-xs">
             <div className="space-y-1">
               <label className="font-bold text-slate-700 dark:text-slate-300 block">
-                {isAm ? 'የዜናው ዋና አርእስት *' : 'News Headline / Title *'}
+                {isPublisher
+                  ? (isAm ? 'የዜናው ዋና አርእስት *' : 'News Headline / Title *')
+                  : (isAm ? 'የማስታወቂያው / የምላሹ አርእስት *' : 'Official Notice / Advisory Title *')}
               </label>
               <input
                 type="text"
                 required
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder={
-                  isAm
-                    ? 'ለምሳሌ፡ የአማራ የህብረተሰብ ጤና ኢንስቲትዩት ወቅታዊ የጤና ማሳሰቢያ አወጣ...'
-                    : isPublisher
-                    ? 'e.g., Bruk Afrem Releases a Seasonal Health Advisory...'
-                    : 'e.g., Amhara Public Health Institute Releases Seasonal Health Advisory...'
-                }
+                placeholder={getNoticeTitlePlaceholder()}
                 className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-800 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-[#005BAC]"
               />
             </div>
@@ -1202,17 +1364,21 @@ export const InstitutionDashboard: React.FC<InstitutionDashboardProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1">
                 <label className="font-bold text-slate-700 dark:text-slate-300 block">
-                  {isAm ? 'የዜና ምድብ *' : 'News Category *'}
+                  {isPublisher
+                    ? (isAm ? 'የዜና ምድብ *' : 'News Category *')
+                    : (isAm ? 'የማስታወቂያ ምድብ *' : 'Notice Category *')}
                 </label>
                 <select
                   value={category}
                   onChange={(e) => setCategory(e.target.value)}
                   className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-800 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-[#005BAC]"
                 >
+                  <option value="Justice & Anti-Corruption">{isAm ? 'ፍትህ እና ፀረ-ሙስና' : 'Justice & Anti-Corruption'}</option>
+                  <option value="Municipal & Civic Services">{isAm ? 'የከተማ እና ማዘጋጃ ቤት አገልግሎት' : 'Municipal & Civic Services'}</option>
                   <option value="Public Health">{isAm ? 'የህዝብ ጤና እና በሽታ መከላከል' : 'Public Health & Disease Control'}</option>
-                  <option value="Education & Innovation">{isAm ? 'ትምህርት እና ምርምር' : 'Education & Research'}</option>
                   <option value="Environment & Water">{isAm ? 'አካባቢ እና የውሃ ሀብት' : 'Environment & Water Resources'}</option>
-                  <option value="Infrastructure">{isAm ? 'መሰረተ ልማት እና ኢነርጂ' : 'Infrastructure & Energy'}</option>
+                  <option value="Infrastructure">{isAm ? 'መሰረተ ልማት እና ትራንስፖርት' : 'Infrastructure & Transport'}</option>
+                  <option value="Education & Innovation">{isAm ? 'ትምህርት እና ምርምር' : 'Education & Research'}</option>
                   <option value="Public Safety">{isAm ? 'የህዝብ ደህንነት እና ማሳሰቢያዎች' : 'Public Safety & Advisories'}</option>
                   <option value="Agriculture">{isAm ? 'ግብርና እና የምግብ ዋስትና' : 'Agriculture & Food Security'}</option>
                 </select>
@@ -1526,14 +1692,16 @@ export const InstitutionDashboard: React.FC<InstitutionDashboardProps> = ({
 
             <div className="space-y-1">
               <label className="font-bold text-slate-700 dark:text-slate-300 block">
-                {isAm ? 'የዜናው ዝርዝር ዘገባ / መግለጫ *' : 'News Release Body / Description *'}
+                {isPublisher
+                  ? (isAm ? 'የዜናው ዝርዝር ዘገባ / መግለጫ *' : 'News Release Body / Description *')
+                  : (isAm ? 'ዝርዝር ይፋዊ መግለጫ / ማስታወቂያ *' : 'Official Statement / Notice Details *')}
               </label>
               <textarea
                 required
                 rows={6}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder={isAm ? 'ስለ ይፋዊ መግለጫው ወይም ዜናው ዝርዝር መረጃ እዚህ ያስገቡ...' : 'Provide detailed information regarding the official announcement...'}
+                placeholder={isAm ? 'ስለ ይፋዊ መግለጫው ወይም ማስታወቂያው ዝርዝር መረጃ እዚህ ያስገቡ...' : 'Provide detailed information regarding the official announcement...'}
                 className="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-800 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-[#005BAC] leading-relaxed"
               ></textarea>
             </div>
@@ -1552,7 +1720,11 @@ export const InstitutionDashboard: React.FC<InstitutionDashboardProps> = ({
                 className="px-6 py-2.5 bg-[#005BAC] hover:bg-blue-800 text-white font-extrabold rounded-xl shadow-lg flex items-center space-x-2 transition-transform active:scale-95 cursor-pointer"
               >
                 <Send className="w-4 h-4" />
-                <span>{isAm ? 'በዜጎች ፖርታል ላይ አሳትም' : 'Publish to Citizens Portal'}</span>
+                <span>
+                  {isPublisher
+                    ? (isAm ? 'በዜጎች ፖርታል ላይ አሳትም' : 'Publish to Citizens Portal')
+                    : (isAm ? 'ይፋዊ ማስታወቂያውን አውጣ' : 'Publish Official Notice')}
+                </span>
               </button>
             </div>
           </form>

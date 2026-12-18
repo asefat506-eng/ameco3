@@ -127,6 +127,52 @@ export const ReportReviewModal: React.FC<ReportReviewModalProps> = ({
   const [selectedPublisherId, setSelectedPublisherId] = useState('');
   const [publisherEditorialNotes, setPublisherEditorialNotes] = useState('');
 
+  // Reject Reason Modal state
+  const [showRejectModal, setShowRejectModal] = useState(false);
+  const [rejectReason, setRejectReason] = useState('');
+
+  const quickRejectReasons = isAm
+    ? [
+        'በቂ ማስረጃ አልቀረበም',
+        'ተደጋጋሚ ሪፖርት ነው',
+        'ከአሚኮ የሥራ ወሰን ውጭ ነው',
+        'መረጃው ሊረጋገጥ አልቻለም',
+      ]
+    : [
+        'Insufficient supporting evidence',
+        'Duplicate report already submitted',
+        'Outside AMECO reporting scope',
+        'Information could not be verified',
+      ];
+
+  const handleConfirmReject = () => {
+    if (!report) return;
+    const trimmedReason = rejectReason.trim();
+    if (!trimmedReason) return;
+    const nowStr = new Date().toISOString().replace('T', ' ').substring(0, 16);
+    const prevUpdates = report.publicStatusUpdates || [];
+    const updated: ReportItem = {
+      ...report,
+      category: editedCategory,
+      priority: editedPriority,
+      status: 'Rejected',
+      publicStatusUpdates: [
+        ...prevUpdates,
+        {
+          id: `UPD-${Date.now()}`,
+          timestamp: nowStr,
+          stage: 'Rejected',
+          message: isAm ? `ውድቅ የተደረገበት ምክንያት፦ ${trimmedReason}` : `Rejection reason: ${trimmedReason}`,
+        },
+      ],
+      updatedAt: nowStr,
+    };
+    onUpdateReport(updated);
+    setShowRejectModal(false);
+    setRejectReason('');
+    onClose();
+  };
+
   const handleStatusChange = (newStatus: ReportItem['status']) => {
     if (!report) return;
     const updated: ReportItem = {
@@ -158,6 +204,44 @@ export const ReportReviewModal: React.FC<ReportReviewModalProps> = ({
   };
 
   if (!isOpen || !report) return null;
+
+  const getEvidenceMeta = (name: string, type: string) => {
+    const extMatch = name.trim().match(/\.([a-zA-Z0-9]+)$/);
+    const ext = extMatch ? extMatch[1].toUpperCase() : type === 'pdf' ? 'PDF' : '';
+    const isPresentation = ext === 'PPT' || ext === 'PPTX';
+    const isWord = ext === 'DOC' || ext === 'DOCX';
+    const isSpreadsheet = ext === 'XLS' || ext === 'XLSX' || ext === 'CSV';
+    const isPdf = ext === 'PDF';
+
+    const description = isPresentation
+      ? isAm ? 'የፓወርፖይንት ገለጻ ፋይል' : 'PowerPoint presentation'
+      : isWord
+        ? isAm ? 'የዎርድ ሰነድ ፋይል' : 'Word document'
+        : isSpreadsheet
+          ? isAm ? 'የሰንጠረዥ ፋይል' : 'Spreadsheet file'
+          : isPdf
+            ? isAm ? 'የPDF ሰነድ ፋይል' : 'PDF document'
+            : isAm ? 'የተያያዘ ሰነድ ፋይል' : 'Attached document file';
+
+    const downloadLabel = ext
+      ? isAm ? `${ext} አውርድ` : `Download ${ext}`
+      : isAm ? 'ፋይል አውርድ' : 'Download File';
+
+    return { description, downloadLabel };
+  };
+
+  const reportMediaList = mediaList.filter(
+    (m) => m.reportId === report.id || (!m.reportId && m.id === report.id)
+  );
+  const isAssigned =
+    Boolean(report.assignedTo?.responsiblePersonId) ||
+    report.status === 'Assigned' ||
+    report.status === 'Investigation in Progress';
+  const isCompleted = report.status === 'Investigation Completed';
+  const isPublished = report.status === 'Published';
+  const isRejected = report.status === 'Rejected';
+  const shouldShowMediaSection =
+    isCompleted || isPublished || reportMediaList.length > 0;
 
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
@@ -628,15 +712,15 @@ export const ReportReviewModal: React.FC<ReportReviewModalProps> = ({
                   {report.evidence.map((ev) => (
                     <div key={ev.id} className="p-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl space-y-2 shadow-2xs">
                       {/* Header label & file type icon */}
-                      <div className="flex items-center justify-between text-xs font-semibold text-slate-800 dark:text-slate-200">
-                        <div className="flex items-center space-x-2 truncate">
+                      <div className="flex items-center justify-between gap-3 text-xs font-semibold text-slate-800 dark:text-slate-200">
+                        <div className="flex items-center space-x-2 min-w-0">
                           {ev.type === 'image' && <ImageIcon className="w-4 h-4 text-blue-600 shrink-0" />}
                           {ev.type === 'video' && <Video className="w-4 h-4 text-purple-600 shrink-0" />}
                           {ev.type === 'audio' && <Mic className="w-4 h-4 text-amber-600 shrink-0" />}
                           {(ev.type === 'pdf' || ev.type === 'doc') && <FileText className="w-4 h-4 text-emerald-600 shrink-0" />}
-                          <span className="truncate font-mono">{ev.name}</span>
+                          <span className="truncate font-mono" title={ev.name}>{ev.name}</span>
                         </div>
-                        <span className="text-[10px] text-slate-400 font-mono shrink-0">{ev.size}</span>
+                        <span className="text-[10px] text-slate-400 font-mono shrink-0 whitespace-nowrap">{ev.size}</span>
                       </div>
 
                       {/* Interactive Media Player based on type */}
@@ -683,20 +767,23 @@ export const ReportReviewModal: React.FC<ReportReviewModalProps> = ({
                         </div>
                       )}
 
-                      {(ev.type === 'pdf' || ev.type === 'doc') && (
-                        <div className="flex items-center justify-between p-2 bg-slate-50 dark:bg-slate-800 border border-slate-100 dark:border-slate-700 rounded-lg text-xs">
-                          <span className="text-slate-600 dark:text-slate-400 text-[11px]">{isAm ? 'ይፋዊ ሰነድ / ደረሰኝ ፋይል' : 'Official document / receipt file'}</span>
-                          <a
-                            href={ev.url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="px-2.5 py-1 bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/60 dark:hover:bg-blue-900 text-[#005BAC] dark:text-blue-300 font-bold rounded flex items-center space-x-1"
-                          >
-                            <Download className="w-3 h-3" />
-                            <span>{isAm ? 'ሰነድ አውርድ' : 'Download PDF'}</span>
-                          </a>
-                        </div>
-                      )}
+                      {(ev.type === 'pdf' || ev.type === 'doc') && (() => {
+                        const { description, downloadLabel } = getEvidenceMeta(ev.name, ev.type);
+                        return (
+                          <div className="flex items-center justify-between gap-2 p-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-100 dark:border-slate-700 rounded-lg text-xs">
+                            <span className="text-slate-600 dark:text-slate-400 text-[11px] truncate">{description}</span>
+                            <a
+                              href={ev.url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="px-2.5 py-1 bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/60 dark:hover:bg-blue-900 text-[#005BAC] dark:text-blue-300 font-bold rounded flex items-center space-x-1 shrink-0 whitespace-nowrap transition-colors"
+                            >
+                              <Download className="w-3 h-3 shrink-0" />
+                              <span>{downloadLabel}</span>
+                            </a>
+                          </div>
+                        );
+                      })()}
                     </div>
                   ))}
                 </div>
@@ -704,24 +791,36 @@ export const ReportReviewModal: React.FC<ReportReviewModalProps> = ({
             )}
           </div>
 
-          {/* Social Media Publications & Official Media Section */}
-          <div className="pt-1">
-            <ReportMediaSection
-              reportId={report.id}
-              reportTitle={report.title}
-              institutionId={report.assignedTo?.department || 'INST-AMECO-001'}
-              institutionName={isAm ? 'የአማራ ሚዲያ ኮርፖሬሽን' : 'Amhara Media Corporation'}
-              mediaList={mediaList.filter((m) => m.reportId === report.id || (!m.reportId && m.id === report.id))}
-              verifiedChannels={verifiedChannels}
-              currentUser={currentUser}
-              canManage={true}
-              isAdmin={true}
-              onAddMedia={onAddMedia}
-              onDeleteMedia={onDeleteMedia}
-              onSetPrimaryMedia={onSetPrimaryMedia}
-              onVerifyMedia={onVerifyMedia}
-            />
-          </div>
+          {/* Social Media Publications & Official Media Section (shown after investigation completes, once published, or if media exists) */}
+          {shouldShowMediaSection ? (
+            <div className="pt-1">
+              <ReportMediaSection
+                reportId={report.id}
+                reportTitle={report.title}
+                institutionId={report.assignedTo?.department || 'INST-AMECO-001'}
+                institutionName={isAm ? 'የአማራ ሚዲያ ኮርፖሬሽን' : 'Amhara Media Corporation'}
+                mediaList={reportMediaList}
+                verifiedChannels={verifiedChannels}
+                currentUser={currentUser}
+                canManage={true}
+                isAdmin={true}
+                compactEmpty={true}
+                onAddMedia={onAddMedia}
+                onDeleteMedia={onDeleteMedia}
+                onSetPrimaryMedia={onSetPrimaryMedia}
+                onVerifyMedia={onVerifyMedia}
+              />
+            </div>
+          ) : (
+            <div className="px-4 py-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-dashed border-slate-300 dark:border-slate-700 text-[11px] text-slate-500 dark:text-slate-400 flex items-center space-x-2">
+              <Radio className="w-4 h-4 text-slate-400 shrink-0" />
+              <span>
+                {isAm
+                  ? 'የማህበራዊ ሚዲያ ስርጭት ሊንክ ማያያዣው ምርመራው ሲጠናቀቅ ወይም ሪፖርቱ ሲታተም ይከፈታል።'
+                  : 'Official media & social publication links become available once investigation is completed or the report is published.'}
+              </span>
+            </div>
+          )}
 
           {/* Edit Category & Priority Controls */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-slate-100 dark:bg-zinc-800/90 p-4 rounded-xl border border-slate-300 dark:border-zinc-700 text-xs">
@@ -756,27 +855,61 @@ export const ReportReviewModal: React.FC<ReportReviewModalProps> = ({
           </div>
         </div>
 
-        {/* Footer Actions */}
+        {/* Footer Actions — Stage-aware hierarchy */}
         <div className="p-4 bg-slate-100 dark:bg-zinc-900 border-t border-slate-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3 text-xs">
-          <div className="flex items-center space-x-2">
-            <button
-              onClick={() => handleStatusChange('Rejected')}
-              className="px-3.5 py-2 bg-red-100 hover:bg-red-200 dark:bg-red-950/80 dark:hover:bg-red-900 text-red-800 dark:text-red-300 font-bold rounded-xl flex items-center space-x-1 cursor-pointer transition-colors"
-            >
-              <XCircle className="w-4 h-4" />
-              <span>{isAm ? 'ውድቅ አድርግ' : 'Reject Submission'}</span>
-            </button>
-            <button
-              onClick={() => handleStatusChange('Waiting for Citizen Response')}
-              className="px-3.5 py-2 bg-slate-200 hover:bg-slate-300 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-slate-800 dark:text-zinc-200 font-bold rounded-xl cursor-pointer transition-colors"
-            >
-              {isAm ? 'ተጨማሪ መረጃ ጠይቅ' : 'Request Info'}
-            </button>
+          {/* Left: Secondary / negative actions */}
+          <div className="flex flex-wrap items-center gap-2">
+            {!isPublished && !isRejected && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRejectReason('');
+                    setShowRejectModal(true);
+                  }}
+                  className="px-3 py-2 bg-red-100 hover:bg-red-200 dark:bg-red-950/80 dark:hover:bg-red-900 text-red-800 dark:text-red-300 font-bold rounded-xl flex items-center space-x-1 cursor-pointer transition-colors"
+                >
+                  <XCircle className="w-4 h-4" />
+                  <span>{isAm ? 'ውድቅ አድርግ' : 'Reject'}</span>
+                </button>
+                <button
+                  onClick={() => handleStatusChange('Waiting for Citizen Response')}
+                  className="px-3 py-2 bg-slate-200 hover:bg-slate-300 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-slate-800 dark:text-zinc-200 font-bold rounded-xl cursor-pointer transition-colors"
+                >
+                  {isAm ? 'ተጨማሪ መረጃ ጠይቅ' : 'Request Info'}
+                </button>
+              </>
+            )}
+            {isPublished && (
+              <span className="px-3 py-2 rounded-xl bg-emerald-100 dark:bg-emerald-950/70 border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 font-bold flex items-center space-x-1.5">
+                <CheckCircle2 className="w-4 h-4" />
+                <span>{isAm ? 'ታትሟል' : 'Published'}</span>
+              </span>
+            )}
+            {isRejected && (
+              <span className="px-3 py-2 rounded-xl bg-red-100 dark:bg-red-950/70 border border-red-300 dark:border-red-800 text-red-800 dark:text-red-300 font-bold flex items-center space-x-1.5">
+                <XCircle className="w-4 h-4" />
+                <span>{isAm ? 'ውድቅ ተደርጓል' : 'Rejected'}</span>
+              </span>
+            )}
           </div>
 
-          <div className="flex items-center space-x-2">
-            {report.status !== 'Published' && (
+          {/* Right: Workflow-stage primary & optional actions */}
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Investigation Completed -> Ready to Forward or Publish */}
+            {isCompleted && (
               <>
+                <button
+                  onClick={() => {
+                    onOpenAssignModal(report);
+                    onClose();
+                  }}
+                  className="px-3.5 py-2 border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 hover:bg-slate-50 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-200 font-semibold rounded-xl flex items-center space-x-1.5 cursor-pointer transition-colors"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>{isAm ? 'መርማሪ ቀይር' : 'Reassign Investigator'}</span>
+                </button>
+
                 <button
                   type="button"
                   onClick={() => {
@@ -784,21 +917,21 @@ export const ReportReviewModal: React.FC<ReportReviewModalProps> = ({
                     setPublisherEditorialNotes(report.publisherNotes || '');
                     setShowPublisherAssignModal(true);
                   }}
-                  className="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl shadow flex items-center space-x-1.5 cursor-pointer transition-all"
-                  title={isAm ? 'የተረጋገጡ ግኝቶችን ለዜና ክፍል አሳታሚ አስተላልፍ' : 'Forward verified findings to Newsroom Publisher for journalistic broadcasting'}
+                  className="px-3.5 py-2 bg-blue-600/10 hover:bg-blue-600/20 border border-blue-500/40 text-blue-700 dark:text-blue-300 font-bold rounded-xl flex items-center space-x-1.5 cursor-pointer transition-colors"
+                  title={isAm ? 'የተረጋገጡ ግኝቶችን ለዜና ክፍል አሳታሚ አስተላልፍ' : 'Forward verified findings to Newsroom Publisher'}
                 >
                   <Newspaper className="w-4 h-4" />
                   <span>
                     {report.assignedPublisherId
                       ? (isAm ? 'አሳታሚ ቀይር' : 'Reassign Publisher')
-                      : (isAm ? 'ለሚዲያ አሳታሚ መድብ' : 'Assign to Publisher')}
+                      : (isAm ? 'ለአሳታሚ መድብ' : 'Assign to Publisher')}
                   </span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => handleStatusChange('Published')}
-                  className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shadow flex items-center space-x-1.5 cursor-pointer transition-all"
+                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shadow flex items-center space-x-1.5 cursor-pointer transition-colors"
                   title={isAm ? 'እንደ ይፋዊ የዜና መግለጫ አትም' : 'Publish as Official News Bulletin'}
                 >
                   <CheckCircle2 className="w-4 h-4" />
@@ -806,29 +939,65 @@ export const ReportReviewModal: React.FC<ReportReviewModalProps> = ({
                 </button>
               </>
             )}
-            <button
-              onClick={() => {
-                onOpenAssignModal(report);
-                onClose();
-              }}
-              className={`px-5 py-2.5 text-white font-bold rounded-xl shadow flex items-center space-x-2 cursor-pointer transition-all ${
-                report.assignedTo?.responsiblePersonId || report.status === 'Assigned'
-                  ? 'bg-emerald-600 hover:bg-emerald-700'
-                  : 'bg-[#005BAC] hover:bg-blue-800'
-              }`}
-            >
-              {report.assignedTo?.responsiblePersonId || report.status === 'Assigned' ? (
-                <>
-                  <RefreshCw className="w-4 h-4" />
-                  <span>{isAm ? 'መርማሪ ቀይር' : 'Reassign Responsible Person'}</span>
-                </>
-              ) : (
-                <>
-                  <span>{isAm ? 'የአሚኮ መርማሪ መድብ' : 'Assign Responsible Person'}</span>
-                  <ArrowRight className="w-4 h-4" />
-                </>
-              )}
-            </button>
+
+            {/* Early stage (Pending / Assigned / Waiting / Rejected) -> Focus on assigning investigator */}
+            {!isCompleted && !isPublished && (
+              <>
+                {isAssigned && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedPublisherId(report.assignedPublisherId || publishers[0]?.id || 'INST-002');
+                      setPublisherEditorialNotes(report.publisherNotes || '');
+                      setShowPublisherAssignModal(true);
+                    }}
+                    className="px-3.5 py-2 border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 hover:bg-slate-50 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-200 font-semibold rounded-xl flex items-center space-x-1.5 cursor-pointer transition-colors"
+                    title={isAm ? 'ለዜና ክፍል አሳታሚ አስተላልፍ' : 'Forward case to Newsroom Publisher'}
+                  >
+                    <Newspaper className="w-3.5 h-3.5" />
+                    <span>
+                      {report.assignedPublisherId
+                        ? (isAm ? 'አሳታሚ ቀይር' : 'Reassign Publisher')
+                        : (isAm ? 'ለአሳታሚ መድብ' : 'Assign to Publisher')}
+                    </span>
+                  </button>
+                )}
+
+                <button
+                  onClick={() => {
+                    onOpenAssignModal(report);
+                    onClose();
+                  }}
+                  className="px-4 py-2 bg-[#005BAC] hover:bg-blue-800 text-white font-bold rounded-xl shadow flex items-center space-x-2 cursor-pointer transition-colors"
+                >
+                  {isAssigned ? (
+                    <>
+                      <RefreshCw className="w-4 h-4" />
+                      <span>{isAm ? 'መርማሪ ቀይር' : 'Reassign Investigator'}</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>{isAm ? 'የአሚኮ መርማሪ መድብ' : 'Assign Investigator'}</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </>
+                  )}
+                </button>
+              </>
+            )}
+
+            {/* Published -> Optional reassign only */}
+            {isPublished && (
+              <button
+                onClick={() => {
+                  onOpenAssignModal(report);
+                  onClose();
+                }}
+                className="px-3.5 py-2 border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 hover:bg-slate-50 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-200 font-semibold rounded-xl flex items-center space-x-1.5 cursor-pointer transition-colors"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>{isAm ? 'መርማሪ ቀይር' : 'Reassign Investigator'}</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -876,8 +1045,8 @@ export const ReportReviewModal: React.FC<ReportReviewModalProps> = ({
                       ))
                     ) : (
                       <>
-                        <option value="INST-002">Yohannes Getachew (BDU Press - Bahir Dar)</option>
-                        <option value="INST-001">Dr. Belayneh Mengistu (APHI Liaison)</option>
+                        <option value="INST-003">AMECO Central Broadcast News Desk (Publisher - Bahir Dar)</option>
+                        <option value="INST-002">Yohannes Getachew (BDU Press - Publisher)</option>
                       </>
                     )}
                   </select>
@@ -920,6 +1089,96 @@ export const ReportReviewModal: React.FC<ReportReviewModalProps> = ({
                   className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow cursor-pointer transition-colors"
                 >
                   {isAm ? 'ማስተላለፉን አረጋግጥ' : 'Confirm Forwarding'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+        {/* Modal: Reject Submission with Reason */}
+        {showRejectModal && (
+          <div className="fixed inset-0 z-60 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="bg-white dark:bg-zinc-900 rounded-2xl max-w-lg w-full p-6 border border-slate-200 dark:border-zinc-800 shadow-2xl space-y-4 animate-in fade-in zoom-in-95 duration-200">
+              <div className="flex items-center justify-between border-b border-slate-200 dark:border-zinc-800 pb-3">
+                <div className="flex items-center space-x-2.5">
+                  <div className="p-2 bg-red-100 dark:bg-red-950 text-red-600 dark:text-red-400 rounded-xl">
+                    <XCircle className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="font-extrabold text-sm text-slate-900 dark:text-white">
+                      {isAm ? 'ሪፖርቱን ውድቅ አድርግ' : 'Reject Submission'}
+                    </h3>
+                    <p className="text-[11px] text-slate-500 dark:text-zinc-400">
+                      {isAm
+                        ? `ጉዳይ ${report.id} ውድቅ የሚደረግበትን ምክንያት ያስገቡ (ለዜጋው ይታያል)`
+                        : `Provide a reason for rejecting ${report.id} (visible to the submitter)`}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowRejectModal(false)}
+                  className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-white cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="space-y-3 text-xs">
+                <div className="space-y-1.5">
+                  <span className="font-bold text-slate-700 dark:text-zinc-300 block">
+                    {isAm ? 'ፈጣን ምክንያቶች' : 'Quick Reasons'}
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {quickRejectReasons.map((chip) => (
+                      <button
+                        key={chip}
+                        type="button"
+                        onClick={() => setRejectReason(chip)}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                          rejectReason === chip
+                            ? 'bg-red-600 text-white border-red-600'
+                            : 'bg-slate-50 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 border-slate-200 dark:border-zinc-700 hover:border-red-400'
+                        }`}
+                      >
+                        {chip}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700 dark:text-zinc-200 block">
+                    {isAm ? 'ውድቅ የተደረገበት ምክንያት *' : 'Rejection Reason *'}
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={rejectReason}
+                    onChange={(e) => setRejectReason(e.target.value)}
+                    placeholder={
+                      isAm
+                        ? 'ለምሳሌ፡ የቀረበው ማስረጃ ከሪፖርቱ ርዕስ ጋር አይዛመድም...'
+                        : 'e.g. Uploaded evidence does not support or match the reported incident...'
+                    }
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-red-500 resize-none"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end space-x-2 pt-2 border-t border-slate-200 dark:border-zinc-800">
+                <button
+                  type="button"
+                  onClick={() => setShowRejectModal(false)}
+                  className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800 cursor-pointer"
+                >
+                  {isAm ? 'ሰርዝ' : 'Cancel'}
+                </button>
+                <button
+                  type="button"
+                  disabled={!rejectReason.trim()}
+                  onClick={handleConfirmReject}
+                  className="px-4 py-2 bg-red-600 hover:bg-red-700 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold text-xs rounded-xl shadow cursor-pointer transition-colors"
+                >
+                  {isAm ? 'ውድቅ መሆኑን አረጋግጥ' : 'Confirm Rejection'}
                 </button>
               </div>
             </div>

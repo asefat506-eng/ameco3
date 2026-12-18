@@ -140,15 +140,36 @@ export const AdminMessages: React.FC<AdminMessagesProps> = ({
     );
   }, [selectedInvestigator, reports]);
 
+  const ACTIVE_CASE_STATUSES: ReportItem['status'][] = [
+    'Assigned',
+    'Investigation in Progress',
+    'Waiting for Citizen Response',
+  ];
+
+  const getActiveCasesForInvestigator = (inv: UserProfile) => {
+    const invFullNameLower = (inv.fullName || '').toLowerCase();
+    return reports.filter((r) => {
+      const isAssignedToInv =
+        r.assignedTo?.responsiblePersonId === inv.id ||
+        (invFullNameLower &&
+          r.assignedTo?.responsiblePersonName &&
+          r.assignedTo.responsiblePersonName.toLowerCase().includes(invFullNameLower));
+      return isAssignedToInv && ACTIVE_CASE_STATUSES.includes(r.status);
+    });
+  };
+
+  const isInvestigatorBusy = (inv: UserProfile) => getActiveCasesForInvestigator(inv).length > 0;
+
   // Filtered investigators list
   const filteredInvestigators = useMemo(() => {
     return (investigators || []).filter((inv) => {
       if (!inv) return false;
+      const busy = isInvestigatorBusy(inv);
       const matchesDept = deptFilter === 'All' || inv.department === deptFilter;
       const matchesStatus =
         statusFilter === 'All' ||
-        (statusFilter === 'Available' && inv.availability === 'Available') ||
-        (statusFilter === 'Busy' && inv.availability !== 'Available');
+        (statusFilter === 'Available' && !busy) ||
+        (statusFilter === 'Busy' && busy);
 
       const q = (searchQuery || '').toLowerCase().trim();
       const matchesQuery =
@@ -165,11 +186,19 @@ export const AdminMessages: React.FC<AdminMessagesProps> = ({
 
       return matchesDept && matchesStatus && matchesQuery;
     });
-  }, [investigators, deptFilter, statusFilter, searchQuery]);
+  }, [investigators, reports, deptFilter, statusFilter, searchQuery]);
 
   // Filtered assigned reports for case threads
   const assignedReportsList = useMemo(() => {
     return reports.filter((r) => Boolean(r.assignedTo?.responsiblePersonId || r.assignedTo?.responsiblePersonName));
+  }, [reports]);
+
+  const activeAssignedCasesCount = useMemo(() => {
+    return reports.filter(
+      (r) =>
+        Boolean(r.assignedTo?.responsiblePersonId || r.assignedTo?.responsiblePersonName) &&
+        ACTIVE_CASE_STATUSES.includes(r.status)
+    ).length;
   }, [reports]);
 
   // Get messages for current active channel
@@ -312,12 +341,18 @@ export const AdminMessages: React.FC<AdminMessagesProps> = ({
           <div className="hidden sm:flex items-center space-x-3 bg-slate-50 dark:bg-slate-800 p-2 rounded-xl border border-slate-200 dark:border-slate-700 shrink-0 text-center">
             <div className="px-2 border-r border-slate-200 dark:border-slate-700">
               <div className="text-sm font-black text-emerald-600 dark:text-emerald-400">
-                {investigators.filter((i) => i.availability === 'Available').length}
+                {investigators.filter((i) => !isInvestigatorBusy(i)).length}
               </div>
-              <div className="text-[9px] text-slate-500 dark:text-slate-400 font-medium">{isAm ? 'በስራ ላይ' : 'On Duty'}</div>
+              <div className="text-[9px] text-slate-500 dark:text-slate-400 font-medium">{isAm ? 'ዝግጁ' : 'Available'}</div>
+            </div>
+            <div className="px-2 border-r border-slate-200 dark:border-slate-700">
+              <div className="text-sm font-black text-amber-600 dark:text-amber-400">
+                {investigators.filter((i) => isInvestigatorBusy(i)).length}
+              </div>
+              <div className="text-[9px] text-slate-500 dark:text-slate-400 font-medium">{isAm ? 'ስራ ላይ' : 'Busy'}</div>
             </div>
             <div className="px-2">
-              <div className="text-sm font-black text-amber-600 dark:text-amber-400">{assignedReportsList.length}</div>
+              <div className="text-sm font-black text-blue-600 dark:text-blue-400">{activeAssignedCasesCount}</div>
               <div className="text-[9px] text-slate-500 dark:text-slate-400 font-medium">{isAm ? 'ንቁ ጉዳዮች' : 'Active Cases'}</div>
             </div>
           </div>
@@ -447,13 +482,8 @@ export const AdminMessages: React.FC<AdminMessagesProps> = ({
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {filteredInvestigators.map((inv) => {
-                const isAvailable = inv.availability === 'Available';
-                const assignedCases = reports.filter(
-                  (r) =>
-                    r.assignedTo?.responsiblePersonId === inv.id ||
-                    (r.assignedTo?.responsiblePersonName &&
-                      r.assignedTo.responsiblePersonName.toLowerCase().includes((inv.fullName || '').toLowerCase()))
-                );
+                const assignedCases = getActiveCasesForInvestigator(inv);
+                const isAvailable = assignedCases.length === 0;
                 const latestMsg = getLatestMessage(inv.id);
 
                 return (
@@ -472,7 +502,7 @@ export const AdminMessages: React.FC<AdminMessagesProps> = ({
                           className={`absolute -bottom-1 -right-1 w-3.5 h-3.5 rounded-full border-2 border-white dark:border-zinc-900 ${
                             isAvailable ? 'bg-emerald-500' : 'bg-amber-500'
                           }`}
-                          title={`Status: ${inv.availability || 'Active'}`}
+                          title={`Status: ${isAvailable ? 'Available' : 'Busy'}`}
                         />
                       </div>
 
@@ -501,7 +531,7 @@ export const AdminMessages: React.FC<AdminMessagesProps> = ({
                             <span
                               className={`w-1.5 h-1.5 rounded-full ${isAvailable ? 'bg-emerald-500' : 'bg-amber-500'}`}
                             />
-                            <span>{isAvailable ? (isAm ? 'ዝግጁ' : 'Available') : (isAm ? 'ስራ ላይ' : 'On Duty')}</span>
+                            <span>{isAvailable ? (isAm ? 'ዝግጁ' : 'Available') : (isAm ? 'ስራ ላይ' : 'Busy')}</span>
                           </span>
 
                           <span className="text-[10px] font-mono text-slate-400">
@@ -708,13 +738,8 @@ export const AdminMessages: React.FC<AdminMessagesProps> = ({
                     {filteredInvestigators.map((inv) => {
                       const isSelected = selectedChannelId === `inv-${inv.id}`;
                       const latestMsg = getLatestMessage(inv.id);
-                      const isAvailable = inv.availability === 'Available';
-                      const activeCasesCount = reports.filter(
-                        (r) =>
-                          r.assignedTo?.responsiblePersonId === inv.id ||
-                          (r.assignedTo?.responsiblePersonName &&
-                            r.assignedTo.responsiblePersonName.toLowerCase().includes((inv.fullName || '').toLowerCase()))
-                      ).length;
+                      const activeCasesCount = getActiveCasesForInvestigator(inv).length;
+                      const isAvailable = activeCasesCount === 0;
 
                       return (
                         <button
@@ -873,8 +898,10 @@ export const AdminMessages: React.FC<AdminMessagesProps> = ({
                       <div className="flex items-center space-x-2 text-xs text-slate-500 dark:text-zinc-400 truncate">
                         <span>{selectedInvestigator.department || 'Investigative Desk'}</span>
                         <span>•</span>
-                        <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
-                          {selectedInvestigator.availability || 'Available'}
+                        <span className={`font-semibold ${isInvestigatorBusy(selectedInvestigator) ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
+                          {isInvestigatorBusy(selectedInvestigator)
+                            ? (isAm ? 'ስራ የበዛበት' : 'Busy')
+                            : (isAm ? 'ዝግጁ' : 'Available')}
                         </span>
                       </div>
                     </div>
@@ -1067,8 +1094,14 @@ export const AdminMessages: React.FC<AdminMessagesProps> = ({
                         <p className="text-xs text-[#005BAC] dark:text-blue-400 font-semibold">
                           {selectedInvestigator.department || (isAm ? 'የምርመራ ዲፓርትመንት' : 'Investigative Department')}
                         </p>
-                        <span className="inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-300">
-                          {selectedInvestigator.availability || (isAm ? 'ዝግጁ' : 'Available')} • {selectedInvestigator.clearanceLevel || (isAm ? 'ደረጃ 3' : 'Level 3')}
+                        <span className={`inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                          isInvestigatorBusy(selectedInvestigator)
+                            ? 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-300'
+                            : 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-300'
+                        }`}>
+                          {isInvestigatorBusy(selectedInvestigator)
+                            ? (isAm ? 'ስራ የበዛበት' : 'Busy')
+                            : (isAm ? 'ዝግጁ' : 'Available')} • {selectedInvestigator.clearanceLevel || (isAm ? 'ደረጃ 3' : 'Level 3')}
                         </span>
                       </div>
                     </div>
