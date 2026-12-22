@@ -163,7 +163,14 @@ export async function pgUpsertUser(user: UserProfile): Promise<boolean> {
          role = EXCLUDED.role,
          status = EXCLUDED.status,
          data = EXCLUDED.data`,
-      [user.id, user.email, user.fullName, user.role, user.status, JSON.stringify(user)]
+      [
+        user.id,
+        user.email || `${user.id}@ameco.local`,
+        user.fullName || 'AMECO User',
+        user.role || 'Citizen',
+        user.status || 'active',
+        JSON.stringify(user),
+      ]
     );
     return true;
   } catch (err: any) {
@@ -235,11 +242,11 @@ export async function pgUpsertReport(report: ReportItem): Promise<boolean> {
       [
         report.id,
         report.type || 'tipoff',
-        report.title,
-        report.category,
-        report.citizenId,
-        report.status,
-        report.priority,
+        report.title || 'Untitled Report',
+        report.category || 'General',
+        report.citizenId || 'GUEST-ANONYMOUS',
+        report.status || 'Submitted',
+        report.priority || 'Medium',
         JSON.stringify(report),
       ]
     );
@@ -288,7 +295,14 @@ export async function pgCreateMessage(msg: Message): Promise<boolean> {
       `INSERT INTO messages (id, report_id, sender_id, sender_role, timestamp, data)
        VALUES ($1, $2, $3, $4, $5, $6)
        ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data`,
-      [msg.id, msg.reportId, msg.senderId, msg.senderRole, msg.timestamp, JSON.stringify(msg)]
+      [
+        msg.id,
+        msg.reportId || 'GENERAL',
+        msg.senderId || 'SYSTEM',
+        msg.senderRole || 'Citizen',
+        msg.timestamp || new Date().toISOString(),
+        JSON.stringify(msg),
+      ]
     );
     return true;
   } catch (err: any) {
@@ -323,7 +337,14 @@ export async function pgCreateAuditLog(log: AuditLogEntry): Promise<boolean> {
       `INSERT INTO audit_logs (id, timestamp, actor_name, actor_role, action, data)
        VALUES ($1, $2, $3, $4, $5, $6)
        ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data`,
-      [log.id, log.timestamp, log.actorName, log.actorRole, log.action, JSON.stringify(log)]
+      [
+        log.id,
+        log.timestamp || new Date().toISOString(),
+        log.actorName || 'System',
+        log.actorRole || 'Administrator',
+        log.action || 'EVENT',
+        JSON.stringify(log),
+      ]
     );
     return true;
   } catch (err: any) {
@@ -360,11 +381,11 @@ export async function pgCreateNotification(notif: NotificationItem): Promise<boo
        ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, read = EXCLUDED.read`,
       [
         notif.id,
-        notif.userId,
+        notif.userId || notif.recipientId || 'ADM-001',
         notif.recipientId || null,
-        notif.type,
+        notif.type || 'info',
         Boolean(notif.read || notif.isRead),
-        notif.timestamp,
+        notif.timestamp || new Date().toISOString(),
         JSON.stringify(notif),
       ]
     );
@@ -449,7 +470,7 @@ export async function pgCreateDepartment(dept: Department): Promise<boolean> {
       `INSERT INTO departments (id, name, head, data)
        VALUES ($1, $2, $3, $4)
        ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, head = EXCLUDED.head, data = EXCLUDED.data`,
-      [dept.id, dept.name, dept.head, JSON.stringify(dept)]
+      [dept.id, dept.name || 'Department', dept.head || 'Unassigned', JSON.stringify(dept)]
     );
     return true;
   } catch (err: any) {
@@ -496,7 +517,14 @@ export async function pgCreateTrendingNews(news: TrendingNewsItem): Promise<bool
       `INSERT INTO trending_news (id, title, category, institution_id, published_at, data)
        VALUES ($1, $2, $3, $4, $5, $6)
        ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data`,
-      [news.id, news.title, news.category, news.institutionId, news.publishedAt, JSON.stringify(news)]
+      [
+        news.id,
+        news.title || 'Untitled News',
+        news.category || 'General',
+        news.institutionId || 'AMECO',
+        news.publishedAt || new Date().toISOString(),
+        JSON.stringify(news),
+      ]
     );
     return true;
   } catch (err: any) {
@@ -538,10 +566,10 @@ export async function pgUpsertChannel(channel: InstitutionSocialChannel): Promis
          data = EXCLUDED.data`,
       [
         channel.id,
-        channel.institutionId,
-        channel.platform,
-        channel.channelName,
-        channel.verificationStatus,
+        channel.institutionId || 'AMECO',
+        channel.platform || 'website',
+        channel.channelName || 'Channel',
+        channel.verificationStatus || 'Pending Verification',
         JSON.stringify(channel),
       ]
     );
@@ -598,10 +626,10 @@ export async function pgUpsertReportMedia(media: ReportMedia): Promise<boolean> 
          data = EXCLUDED.data`,
       [
         media.id,
-        media.reportId,
-        media.institutionId,
-        media.platform,
-        media.title,
+        media.reportId || 'GENERAL',
+        media.institutionId || 'AMECO',
+        media.platform || 'website',
+        media.title || 'Media',
         Boolean(media.isPrimary),
         JSON.stringify(media),
       ]

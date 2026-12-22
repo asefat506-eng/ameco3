@@ -108,15 +108,8 @@ export const Navbar: React.FC<NavbarProps> = ({
       >
         <div className="max-w-7xl mx-auto w-full flex items-center justify-between text-[11px]">
           <div className="flex items-center space-x-3">
-            <span className="inline-flex items-center space-x-1.5 font-medium">
-              <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-              <span className="text-[10px] font-mono uppercase tracking-wider text-emerald-600 dark:text-emerald-400 font-bold">
-                {isAm ? 'ቀጥታ ፖርታል' : 'LIVE PORTAL'}
-              </span>
-            </span>
-            <span className="hidden sm:inline text-slate-400 dark:text-zinc-600">•</span>
-            <span className="hidden sm:inline text-slate-700 dark:text-zinc-300 truncate max-w-md">
-              {t('app.title')} — {t('app.subtitle')}
+            <span className="text-slate-700 dark:text-zinc-300 font-medium">
+              {t('app.title')}
             </span>
           </div>
 
@@ -129,11 +122,6 @@ export const Navbar: React.FC<NavbarProps> = ({
                   {getRoleDisplay(currentUser.role)}
                 </strong>
               </span>
-            </span>
-            <span className="text-slate-300 dark:text-zinc-700">|</span>
-            <span className="text-slate-700 dark:text-zinc-300 font-mono text-[10px] flex items-center space-x-1">
-              <ShieldCheck className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
-              <span>{isAm ? 'በ256-ቢት SSL የተጠበቀ' : '256-Bit SSL Secured'}</span>
             </span>
           </div>
         </div>

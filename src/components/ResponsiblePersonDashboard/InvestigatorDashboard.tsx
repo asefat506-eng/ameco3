@@ -140,7 +140,25 @@ export const InvestigatorDashboard: React.FC<InvestigatorDashboardProps> = ({
 
   const activeReport = reports.find((r) => r.id === selectedReportId) || assignedReports[0];
 
-  const activeMessages = messages.filter((m) => m.reportId === activeReport?.id);
+  const isInstitutionCaseMessage = (m: Message) => {
+    if (!activeReport || m.reportId !== activeReport.id) return false;
+    return (
+      m.channelId === `case-${activeReport.id}` ||
+      m.senderRole === 'Institution' ||
+      m.recipientRole === 'Institution' ||
+      (Boolean(activeReport.institutionId) &&
+        (m.recipientId === activeReport.institutionId || m.senderId === activeReport.institutionId))
+    );
+  };
+
+  const activeMessages = messages.filter(
+    (m) =>
+      m.reportId === activeReport?.id &&
+      !isInstitutionCaseMessage(m) &&
+      !m.channelId?.startsWith('admin-')
+  );
+
+  const institutionMessages = messages.filter((m) => isInstitutionCaseMessage(m));
 
   const handleStatusChange = (status: ReportStatus) => {
     if (!activeReport) return;
@@ -310,6 +328,50 @@ export const InvestigatorDashboard: React.FC<InvestigatorDashboardProps> = ({
                     {isAm ? 'ማንነት በሚስጥር የተጠበቀ' : 'Identity Encrypted'}
                   </span>
                 </div>
+
+                {/* Case Location & Optional GPS */}
+                <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-700 dark:text-slate-300">
+                  <div className="flex items-center space-x-2">
+                    <MapPin className="w-4 h-4 text-[#005BAC] dark:text-blue-400 shrink-0" />
+                    <span>
+                      {isAm ? 'የክስተቱ ቦታ፡' : 'Location:'}{' '}
+                      <strong className="text-slate-900 dark:text-slate-100">
+                        {[activeReport.specificLocation, activeReport.woreda, activeReport.zone].filter(Boolean).join(', ') || (isAm ? 'አልተገለጸም' : 'Not provided')}
+                      </strong>
+                    </span>
+                  </div>
+                  {activeReport.gpsCoordinates ? (
+                    <a
+                      href={`https://www.google.com/maps?q=${activeReport.gpsCoordinates.lat},${activeReport.gpsCoordinates.lng}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#005BAC] hover:bg-blue-700 text-white text-[11px] font-bold transition-colors"
+                    >
+                      <MapPin className="w-3 h-3" />
+                      <span className="font-mono">{activeReport.gpsCoordinates.lat}, {activeReport.gpsCoordinates.lng}</span>
+                      <span>• {isAm ? 'ካርታ ክፈት' : 'Open Map'}</span>
+                    </a>
+                  ) : (
+                    <span className="text-[10px] text-slate-400 dark:text-slate-500 font-mono">
+                      {isAm ? 'GPS: አልተጋራም' : 'GPS: Not shared'}
+                    </span>
+                  )}
+                </div>
+
+                {/* Admin Assignment Directive / Instructions */}
+                {activeReport.assignedTo?.notes && (
+                  <div className="p-3.5 bg-blue-50 dark:bg-blue-950/40 rounded-xl border border-blue-200 dark:border-blue-800/70 text-xs space-y-1">
+                    <div className="font-bold text-[#005BAC] dark:text-blue-300 flex items-center space-x-1.5">
+                      <ShieldCheck className="w-4 h-4 shrink-0" />
+                      <span>
+                        {isAm ? 'ከአድሚን የተሰጠ የምርመራ መመሪያ፡' : 'Administrator Assignment Directive:'}
+                      </span>
+                    </div>
+                    <p className="text-slate-700 dark:text-slate-200 leading-relaxed whitespace-pre-wrap">
+                      {activeReport.assignedTo.notes}
+                    </p>
+                  </div>
+                )}
 
                 {/* AI Executive Briefing */}
                 {activeReport.aiAnalysis && (
@@ -488,21 +550,71 @@ export const InvestigatorDashboard: React.FC<InvestigatorDashboardProps> = ({
               </div>
 
               {activeReport.institutionId && activeReport.assignedTo?.responsiblePersonId === currentUser.id && (
-                <div className="bg-white dark:bg-slate-900 rounded-2xl p-6 border border-amber-200 dark:border-amber-900/60 shadow-sm space-y-4">
-                  <div className="flex items-center space-x-2 border-b border-slate-100 dark:border-slate-800 pb-3">
-                    <Building2 className="w-5 h-5 text-amber-500" />
-                    <h3 className="font-bold text-sm text-slate-900 dark:text-slate-100">
-                      Case Communication with Institution
-                    </h3>
+                <div className="bg-white dark:bg-slate-900 rounded-2xl p-6 border border-indigo-200 dark:border-indigo-900/70 shadow-sm space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
+                    <div className="flex items-center space-x-2 min-w-0">
+                      <Building2 className="w-5 h-5 text-indigo-500 shrink-0" />
+                      <h3 className="font-bold text-sm text-slate-900 dark:text-slate-100 truncate">
+                        {isAm ? 'ከተቋሙ ጋር የጉዳይ ውይይት' : 'Case Communication with Institution'}
+                      </h3>
+                    </div>
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/70 px-2.5 py-1 rounded-lg">
+                      <Building2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        {isAm ? 'የተመደበ ተቋም፡ ' : 'Assigned: '}
+                        {activeReport.institutionName || activeReport.institutionId}
+                      </span>
+                    </span>
                   </div>
+
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Send progress updates directly to the institution connected to this case.
+                    {isAm
+                      ? 'የሂደት ዝማኔዎችን እና ፋይሎችን ለዚህ ጉዳይ ከተመደበው ተቋም ጋር በቀጥታ ይለዋወጡ።'
+                      : 'Exchange progress updates and files directly with the institution assigned to this case.'}
                   </p>
+
+                  {/* Institution Messages & Files Box */}
+                  <div className="space-y-3 max-h-64 overflow-y-auto p-3 bg-indigo-50/40 dark:bg-indigo-950/20 rounded-xl border border-indigo-200/80 dark:border-indigo-900/60">
+                    {institutionMessages.length === 0 ? (
+                      <div className="text-center py-6 text-xs text-slate-400 dark:text-slate-500">
+                        {isAm
+                          ? 'እስካሁን ከተቋሙ ጋር የተለዋወጡ መልዕክቶች ወይም ፋይሎች የሉም።'
+                          : 'No messages or files exchanged with the institution yet for this case.'}
+                      </div>
+                    ) : (
+                      institutionMessages.map((m) => {
+                        const isMe = m.senderRole === 'ResponsiblePerson' || m.senderId === currentUser.id;
+                        return (
+                          <div key={m.id} className={`flex flex-col ${isMe ? 'items-end' : 'items-start'}`}>
+                            <div
+                              className={`max-w-[85%] p-3 rounded-2xl text-xs space-y-1 ${
+                                isMe
+                                  ? 'bg-indigo-600 text-white rounded-br-none shadow-xs'
+                                  : 'bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800 text-slate-800 dark:text-slate-100 rounded-bl-none shadow-xs'
+                              }`}
+                            >
+                              <div className="text-[10px] opacity-85 font-bold flex items-center justify-between space-x-3">
+                                <span>
+                                  {isMe
+                                    ? isAm ? 'እርስዎ (መርማሪ)' : 'You (Investigator)'
+                                    : m.senderDisplayName || activeReport.institutionName || (isAm ? 'ተቋም' : 'Institution')}
+                                </span>
+                                <span className="font-mono whitespace-nowrap">{m.timestamp}</span>
+                              </div>
+                              {m.text && <p className="leading-relaxed whitespace-pre-wrap">{m.text}</p>}
+                              <MessageAttachment attachment={m.attachment} />
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+
                   <ChatComposer
                     onSend={(text, attachment) => onSendCaseMessage?.(activeReport.id, text, activeReport.institutionId!, attachment)}
-                    placeholder="Send a case update to the institution..."
-                    sendLabel="Send to Institution"
-                    className="border-t border-slate-200 dark:border-slate-800 pt-2"
+                    placeholder={isAm ? 'ለተቋሙ የጉዳይ ዝማኔ ወይም ፋይል ይላኩ...' : 'Send a case update to the institution...'}
+                    sendLabel={isAm ? 'ለተቋሙ ላክ' : 'Send to Institution'}
+                    className="border-t border-slate-200 dark:border-slate-800 pt-3"
                   />
                 </div>
               )}

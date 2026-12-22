@@ -473,8 +473,19 @@ export const ReportReviewModal: React.FC<ReportReviewModalProps> = ({
                     <span className="font-bold text-slate-900 dark:text-slate-100 font-mono block">
                       {report.gpsCoordinates
                         ? `${report.gpsCoordinates.lat}° N, ${report.gpsCoordinates.lng}° E`
-                        : '11.5936° N, 37.3908° E'}
+                        : isAm ? 'አልተጋራም' : 'Not shared'}
                     </span>
+                    {report.gpsCoordinates && (
+                      <a
+                        href={`https://www.google.com/maps?q=${report.gpsCoordinates.lat},${report.gpsCoordinates.lng}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-[11px] font-bold text-[#005BAC] dark:text-blue-400 hover:underline mt-0.5"
+                      >
+                        <MapPin className="w-3 h-3" />
+                        <span>{isAm ? 'Google Maps ላይ ክፈት' : 'Open in Google Maps'}</span>
+                      </a>
+                    )}
                   </div>
 
                   <div className="space-y-0.5">
@@ -551,7 +562,11 @@ export const ReportReviewModal: React.FC<ReportReviewModalProps> = ({
                         </div>
                         <div>
                           <span className="text-emerald-400 block text-[9px] uppercase">{isAm ? 'የራዳር መጋጠሚያዎች፡' : 'Radar Coordinates:'}</span>
-                          <span>{report.gpsCoordinates ? `${report.gpsCoordinates.lat}° N, ${report.gpsCoordinates.lng}° E` : '11.5936° N, 37.3908° E'}</span>
+                          <span>
+                            {report.gpsCoordinates
+                              ? `${report.gpsCoordinates.lat}° N, ${report.gpsCoordinates.lng}° E`
+                              : isAm ? 'አልተጋራም' : 'Not shared'}
+                          </span>
                         </div>
                       </div>
 
@@ -565,6 +580,23 @@ export const ReportReviewModal: React.FC<ReportReviewModalProps> = ({
               </div>
             )}
           </div>
+
+          {/* Investigator Progress Notes / Official Findings */}
+          {report.investigationFindings && (
+            <div className="bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-2xl p-4 space-y-1.5 text-xs">
+              <div className="flex items-center space-x-2 font-bold text-emerald-800 dark:text-emerald-300">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                <span>
+                  {isAm
+                    ? 'የመርማሪው ኦፊሴላዊ ግኝቶች እና የምርመራ ማስታወሻዎች'
+                    : 'Investigator Progress Notes & Official Findings'}
+                </span>
+              </div>
+              <p className="text-slate-700 dark:text-slate-200 leading-relaxed whitespace-pre-wrap">
+                {report.investigationFindings}
+              </p>
+            </div>
+          )}
 
           {/* AI Analysis Cards (FR-07) */}
           {report.aiAnalysis ? (
@@ -917,7 +949,7 @@ export const ReportReviewModal: React.FC<ReportReviewModalProps> = ({
                     setPublisherEditorialNotes(report.publisherNotes || '');
                     setShowPublisherAssignModal(true);
                   }}
-                  className="px-3.5 py-2 bg-blue-600/10 hover:bg-blue-600/20 border border-blue-500/40 text-blue-700 dark:text-blue-300 font-bold rounded-xl flex items-center space-x-1.5 cursor-pointer transition-colors"
+                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shadow-md flex items-center space-x-1.5 cursor-pointer transition-colors"
                   title={isAm ? 'የተረጋገጡ ግኝቶችን ለዜና ክፍል አሳታሚ አስተላልፍ' : 'Forward verified findings to Newsroom Publisher'}
                 >
                   <Newspaper className="w-4 h-4" />
@@ -931,7 +963,7 @@ export const ReportReviewModal: React.FC<ReportReviewModalProps> = ({
                 <button
                   type="button"
                   onClick={() => handleStatusChange('Published')}
-                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shadow flex items-center space-x-1.5 cursor-pointer transition-colors"
+                  className="px-3.5 py-2 bg-slate-200/80 hover:bg-slate-300/80 dark:bg-zinc-800 dark:hover:bg-zinc-700 border border-slate-300 dark:border-zinc-700 text-slate-600 dark:text-zinc-300 font-semibold rounded-xl flex items-center space-x-1.5 cursor-pointer transition-colors"
                   title={isAm ? 'እንደ ይፋዊ የዜና መግለጫ አትም' : 'Publish as Official News Bulletin'}
                 >
                   <CheckCircle2 className="w-4 h-4" />
@@ -951,7 +983,7 @@ export const ReportReviewModal: React.FC<ReportReviewModalProps> = ({
                       setPublisherEditorialNotes(report.publisherNotes || '');
                       setShowPublisherAssignModal(true);
                     }}
-                    className="px-3.5 py-2 border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 hover:bg-slate-50 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-200 font-semibold rounded-xl flex items-center space-x-1.5 cursor-pointer transition-colors"
+                    className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shadow-sm flex items-center space-x-1.5 cursor-pointer transition-colors"
                     title={isAm ? 'ለዜና ክፍል አሳታሚ አስተላልፍ' : 'Forward case to Newsroom Publisher'}
                   >
                     <Newspaper className="w-3.5 h-3.5" />

@@ -756,19 +756,16 @@ export const InstitutionDashboard: React.FC<InstitutionDashboardProps> = ({
         {/* Status Badge & Actions */}
         <div className="relative z-10 flex flex-col items-start md:items-end space-y-2 shrink-0">
           <div className="flex items-center gap-2">
-            {isApproved ? (
-              <div className="px-4 py-2 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs font-bold flex items-center space-x-2 shadow-xs">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                <span>
-                  {isPublisher
-                    ? (isAm ? 'ዜና ማተም ነጻ ነው' : 'News Publishing Enabled')
-                    : (isAm ? 'ይፋዊ ምላሽ እና ማስታወቂያ ነጻ ነው' : 'Official Notices & Responses Enabled')}
-                </span>
-              </div>
-            ) : (
+            {!isApproved && (
               <div className="px-4 py-2 rounded-2xl bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300 text-xs font-bold flex items-center space-x-2 shadow-xs">
                 <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400" />
                 <span>{isAm ? 'የአስተዳዳሪ ማረጋገጫ በመጠባበቅ ላይ' : 'Pending Admin Approval'}</span>
+              </div>
+            )}
+            {isApproved && !isPublisher && (
+              <div className="px-4 py-2 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs font-bold flex items-center space-x-2 shadow-xs">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                <span>{isAm ? 'ይፋዊ ምላሽ እና ማስታወቂያ ነጻ ነው' : 'Official Notices & Responses Enabled'}</span>
               </div>
             )}
           </div>
@@ -969,6 +966,16 @@ export const InstitutionDashboard: React.FC<InstitutionDashboardProps> = ({
                               <p className="mt-1.5 text-xs leading-relaxed text-slate-700 dark:text-slate-200">
                                 {caseItem.investigationFindings || (isAm ? 'መርማሪው ይህንን ጉዳይ ተጠናቋል ብሎታል፤ ተጨማሪ ግኝት አልተሰጠም።' : 'The investigator marked this case complete. No additional findings were provided.')}
                               </p>
+                              {caseItem.publisherNotes && (
+                                <div className="mt-3 border-t border-emerald-200/80 pt-3 dark:border-emerald-900/60">
+                                  <div className="text-[10px] font-bold uppercase tracking-wide text-[#005BAC] dark:text-blue-300">
+                                    {isAm ? 'ከአድሚን የተላከ የኤዲቶሪያል መመሪያ' : 'Administrator Editorial Directive'}
+                                  </div>
+                                  <p className="mt-1 text-xs leading-relaxed text-slate-700 dark:text-slate-200 whitespace-pre-wrap">
+                                    {caseItem.publisherNotes}
+                                  </p>
+                                </div>
+                              )}
                               <div className="mt-3 border-t border-emerald-200/80 pt-3 dark:border-emerald-900/60">
                                 <div className="text-[10px] font-bold uppercase tracking-wide text-slate-600 dark:text-slate-300">
                                   {isAm ? 'የተመዘገበ ማንነት' : 'Registered Identity'}
@@ -992,6 +999,27 @@ export const InstitutionDashboard: React.FC<InstitutionDashboardProps> = ({
                                   <span><strong>{isAm ? 'ዞን' : 'Zone'}:</strong> {caseItem.zone || (isAm ? 'አልተገለጸም' : 'Not provided')}</span>
                                   <span><strong>{isAm ? 'ወረዳ' : 'Woreda'}:</strong> {caseItem.woreda || (isAm ? 'አልተገለጸም' : 'Not provided')}</span>
                                   <span><strong>{isAm ? 'ልዩ ቦታ' : 'Specific Place'}:</strong> {caseItem.specificLocation || (isAm ? 'አልተገለጸም' : 'Not provided')}</span>
+                                  {caseItem.gpsCoordinates ? (
+                                    <span className="sm:col-span-2 flex flex-wrap items-center gap-2 pt-0.5">
+                                      <strong>GPS:</strong>
+                                      <span className="font-mono text-emerald-700 dark:text-emerald-400">
+                                        {caseItem.gpsCoordinates.lat}, {caseItem.gpsCoordinates.lng}
+                                      </span>
+                                      <a
+                                        href={`https://www.google.com/maps?q=${caseItem.gpsCoordinates.lat},${caseItem.gpsCoordinates.lng}`}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#005BAC] hover:bg-blue-700 text-white text-[10px] font-bold transition-colors"
+                                      >
+                                        <MapPin className="w-3 h-3" />
+                                        <span>{isAm ? 'Google Maps ላይ ክፈት' : 'Open in Google Maps'}</span>
+                                      </a>
+                                    </span>
+                                  ) : (
+                                    <span className="sm:col-span-2 text-slate-500 dark:text-slate-400">
+                                      <strong>GPS:</strong> {isAm ? 'አልተጋራም' : 'Not shared'}
+                                    </span>
+                                  )}
                                 </div>
                               </div>
                             </div>

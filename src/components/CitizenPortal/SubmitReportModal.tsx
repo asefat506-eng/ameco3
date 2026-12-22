@@ -59,6 +59,9 @@ export const SubmitReportModal: React.FC<SubmitReportModalProps> = ({
   const [customZone, setCustomZone] = useState('');
   const [woreda, setWoreda] = useState('Bahir Dar Zuria');
   const [specificLocation, setSpecificLocation] = useState('');
+  const [gpsCoordinates, setGpsCoordinates] = useState<{ lat: number; lng: number } | null>(null);
+  const [isLocatingGps, setIsLocatingGps] = useState(false);
+  const [gpsError, setGpsError] = useState('');
 
   // Evidence upload simulation state
   const [evidenceList, setEvidenceList] = useState<EvidenceFile[]>([]);
@@ -89,8 +92,52 @@ export const SubmitReportModal: React.FC<SubmitReportModalProps> = ({
       setSubmissionResult(null);
       setCopiedReportId(false);
       setCopiedAll(false);
+      setGpsCoordinates(null);
+      setGpsError('');
+      setIsLocatingGps(false);
     }
   }, [isOpen, isGuestUser]);
+
+  const handleCaptureGps = () => {
+    const isAm = language === 'am';
+    setGpsError('');
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setGpsError(
+        isAm
+          ? 'ይህ መሳሪያ ወይም Browser GPS አይደግፍም።'
+          : 'GPS geolocation is not supported by this browser/device.'
+      );
+      return;
+    }
+
+    setIsLocatingGps(true);
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        setGpsCoordinates({
+          lat: Number(position.coords.latitude.toFixed(6)),
+          lng: Number(position.coords.longitude.toFixed(6)),
+        });
+        setIsLocatingGps(false);
+      },
+      (err) => {
+        setIsLocatingGps(false);
+        if (err.code === err.PERMISSION_DENIED) {
+          setGpsError(
+            isAm
+              ? 'የቦታ ፍቃድ አልተሰጠም። በBrowser ቅንብር Allow ማድረግ ወይም ያለ GPS መላክ ይችላሉ።'
+              : 'Location permission was denied. You can allow it in browser settings or submit without GPS.'
+          );
+        } else {
+          setGpsError(
+            isAm
+              ? 'ቦታዎን ማግኘት አልተቻለም። እባክዎ እንደገና ይሞክሩ ወይም ያለ GPS ይላኩ።'
+              : 'Could not retrieve your location. Please try again or submit without GPS.'
+          );
+        }
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+    );
+  };
 
   // Step completion status logic for visual progress indicator
   const isStep1Done = Boolean(category);
@@ -275,6 +322,7 @@ export const SubmitReportModal: React.FC<SubmitReportModalProps> = ({
         zone: finalZone,
         woreda,
         specificLocation,
+        gpsCoordinates: gpsCoordinates || undefined,
         // Link to citizen ID or guest
         citizenId: isGuestUser ? 'GUEST-ANONYMOUS' : (currentUser?.id || 'CZN-GUEST'),
         citizenName: isAnonymous ? 'Anonymous Whistleblower' : (currentUser?.fullName || 'Citizen'),
@@ -716,6 +764,72 @@ export const SubmitReportModal: React.FC<SubmitReportModalProps> = ({
                 placeholder={t('submit.locPlaceholder', 'e.g. Kebele 04, near Central Market')}
                 className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 outline-none"
               />
+
+              {/* Optional GPS Location Capture */}
+              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 px-3 py-2">
+                <div className="flex items-center gap-2 text-[11px] text-slate-600 dark:text-slate-300">
+                  <MapPin className="w-3.5 h-3.5 text-[#005BAC] dark:text-blue-400 shrink-0" />
+                  {gpsCoordinates ? (
+                    <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400">
+                      {gpsCoordinates.lat}, {gpsCoordinates.lng}
+                    </span>
+                  ) : (
+                    <span>
+                      {language === 'am'
+                        ? 'የGPS መገኛ ቦታ (በፍቃድዎ ብቻ / Optional)'
+                        : 'GPS Coordinates (Optional — only with your permission)'}
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  {gpsCoordinates && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setGpsCoordinates(null);
+                        setGpsError('');
+                      }}
+                      className="px-2 py-1 rounded-lg text-[11px] font-bold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/50 transition-colors cursor-pointer"
+                    >
+                      {language === 'am' ? 'አጥፋ' : 'Clear'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleCaptureGps}
+                    disabled={isLocatingGps}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#005BAC] hover:bg-blue-700 disabled:opacity-60 text-white text-[11px] font-bold transition-colors cursor-pointer"
+                  >
+                    {isLocatingGps ? (
+                      <>
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                        <span>{language === 'am' ? 'በመፈለግ ላይ...' : 'Locating...'}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Compass className="w-3 h-3" />
+                        <span>
+                          {gpsCoordinates
+                            ? language === 'am' ? 'አዘምን' : 'Refresh GPS'
+                            : language === 'am' ? 'የአሁኑን ቦታ አስገባ' : 'Use My Location'}
+                        </span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              {gpsError && (
+                <p className="mt-1 text-[11px] text-amber-600 dark:text-amber-400">{gpsError}</p>
+              )}
+              {isAnonymous && (
+                <p className="mt-1 text-[10px] text-slate-500 dark:text-slate-400">
+                  {language === 'am'
+                    ? 'ማሳሰቢያ፡ ለሚስጥራዊ ጥቆማ ደህንነት GPS አስገዳጅ አይደለም።'
+                    : 'Privacy note: GPS is optional and never required for anonymous tip-offs.'}
+                </p>
+              )}
             </div>
           </div>
 

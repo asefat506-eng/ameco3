@@ -28,6 +28,7 @@ import {
 import {
   fetchBootstrapData,
   saveReportApi,
+  deleteReportApi,
   saveUserApi,
   updateUserStatusApi,
   updateUserProfileApi,
@@ -661,6 +662,17 @@ function AppContent() {
         if (!userSaved.includes(code)) userSaved.unshift(code);
         localStorage.setItem(userKey, JSON.stringify(userSaved));
       }
+
+      const localReports: ReportItem[] = JSON.parse(localStorage.getItem('ameco_local_reports') || '[]');
+      const filteredLocal = localReports.filter((r) => r.id !== fullReport.id);
+      const compactReport: ReportItem = {
+        ...fullReport,
+        evidence: (fullReport.evidence || []).map((ev) => ({
+          ...ev,
+          url: ev.url && ev.url.length > 50000 ? '' : ev.url,
+        })),
+      };
+      localStorage.setItem('ameco_local_reports', JSON.stringify([compactReport, ...filteredLocal].slice(0, 100)));
     } catch {
       // Storage safe
     }
@@ -849,6 +861,25 @@ function AppContent() {
     const prevReport = reports.find((r) => r.id === updated.id);
     setReports((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
     saveReportApi(updated).catch((err) => console.error('Error updating report in Cloud SQL:', err));
+    try {
+      const localReports: ReportItem[] = JSON.parse(localStorage.getItem('ameco_local_reports') || '[]');
+      const nextLocal = localReports.some((r) => r.id === updated.id)
+        ? localReports.map((r) =>
+            r.id === updated.id
+              ? {
+                  ...updated,
+                  evidence: (updated.evidence || []).map((ev) => ({
+                    ...ev,
+                    url: ev.url && ev.url.length > 50000 ? '' : ev.url,
+                  })),
+                }
+              : r
+          )
+        : localReports;
+      localStorage.setItem('ameco_local_reports', JSON.stringify(nextLocal));
+    } catch {
+      // Storage safe
+    }
 
     // Status change notification
     if (prevReport && prevReport.status !== updated.status && updated.citizenId && !updated.isAnonymous) {
@@ -920,7 +951,7 @@ function AppContent() {
 
     const isInvestigatorSendingToAdmin =
       currentUser.role === 'ResponsiblePerson' &&
-      (reportIdOrChannel.startsWith('admin-') || extra?.recipientId === 'ADM-001' || !extra?.recipientId);
+      (reportIdOrChannel.startsWith('admin-') || extra?.recipientId === 'ADM-001');
 
     const isInstitutionSendingToAdmin =
       isInstitutionPortalRole(currentUser.role) &&
@@ -941,7 +972,7 @@ function AppContent() {
       channelId = 'broadcast-all';
     } else if (isCaseConversation) {
       channelId = `case-${extra!.reportId}`;
-    } else if (currentUser.role === 'ResponsiblePerson') {
+    } else if (isInvestigatorSendingToAdmin) {
       channelId = `admin-inv-${currentUser.id}`;
     } else if (isInstitutionPortalRole(currentUser.role)) {
       channelId = `admin-inst-${currentUser.id}`;
@@ -1406,6 +1437,43 @@ function AppContent() {
             departments={departments}
             onOpenReviewModal={handleOpenReviewModal}
             onOpenAssignModal={handleOpenAssignModal}
+            onDeleteReport={(reportId) => {
+              const target = reports.find((r) => r.id === reportId);
+              setReports((prev) => prev.filter((r) => r.id !== reportId));
+              if (selectedReviewReport?.id === reportId) {
+                setReviewModalOpen(false);
+                setSelectedReviewReport(null);
+              }
+              deleteReportApi(reportId).catch((err) =>
+                console.error('Error deleting report from database:', err)
+              );
+              try {
+                const localReports: ReportItem[] = JSON.parse(localStorage.getItem('ameco_local_reports') || '[]');
+                localStorage.setItem(
+                  'ameco_local_reports',
+                  JSON.stringify(localReports.filter((r) => r.id !== reportId))
+                );
+                const globalSaved: string[] = JSON.parse(localStorage.getItem('ameco_submitted_report_ids') || '[]');
+                localStorage.setItem(
+                  'ameco_submitted_report_ids',
+                  JSON.stringify(globalSaved.filter((id) => id !== reportId && id !== target?.trackingCode))
+                );
+              } catch {
+                // Storage safe
+              }
+              const auditEntry: AuditLogEntry = {
+                id: 'AUD-' + Math.floor(1000 + Math.random() * 9000),
+                timestamp: new Date().toISOString().replace('T', ' ').substring(0, 19),
+                actorName: `${currentUser?.fullName || 'Admin'} (Administrator)`,
+                actorRole: 'Administrator',
+                action: 'Report Deleted',
+                details: `Deleted report ${reportId}${target?.title ? ` ("${target.title}")` : ''}.`,
+                targetId: reportId,
+                ipAddress: '197.156.88.12',
+              };
+              setAuditLogs((prev) => [auditEntry, ...prev]);
+              saveAuditLogApi(auditEntry).catch(() => {});
+            }}
           />
         )}
 

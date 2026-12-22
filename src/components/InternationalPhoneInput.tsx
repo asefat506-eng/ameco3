@@ -20,6 +20,40 @@ interface InternationalPhoneInputProps {
   id?: string;
 }
 
+interface CountryFlagProps {
+  code: string;
+  name: string;
+}
+
+const CountryFlag: React.FC<CountryFlagProps> = ({ code, name }) => {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  if (code === 'OTHER') {
+    return <Globe className="w-4 h-4 text-slate-500 dark:text-zinc-400 shrink-0" />;
+  }
+
+  if (imgFailed) {
+    return (
+      <span className="px-1 py-0.5 rounded text-[10px] font-bold bg-slate-200 dark:bg-zinc-700 font-mono text-slate-800 dark:text-zinc-200 leading-none shrink-0">
+        {code}
+      </span>
+    );
+  }
+
+  return (
+    <img
+      src={`https://flagcdn.com/w40/${code.toLowerCase()}.png`}
+      srcSet={`https://flagcdn.com/w80/${code.toLowerCase()}.png 2x`}
+      alt={`${name} flag`}
+      width={20}
+      height={14}
+      loading="lazy"
+      onError={() => setImgFailed(true)}
+      className="w-5 h-3.5 object-cover rounded-[2px] border border-slate-200/80 dark:border-zinc-700 shrink-0 shadow-2xs"
+    />
+  );
+};
+
 export const InternationalPhoneInput: React.FC<InternationalPhoneInputProps> = ({
   value,
   onChange,
@@ -155,9 +189,7 @@ export const InternationalPhoneInput: React.FC<InternationalPhoneInputProps> = (
             className="flex items-center space-x-1.5 px-3 py-2.5 bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 border border-r-0 border-slate-300 dark:border-zinc-700 rounded-l-xl text-slate-900 dark:text-white text-xs font-semibold focus:outline-none transition-colors"
             title={isAm ? 'የሀገር መለያ ኮድ ይምረጡ' : 'Select Country Calling Code'}
           >
-            <span className="px-1 py-0.5 rounded text-[10px] font-bold bg-slate-200 dark:bg-zinc-700 font-mono text-slate-800 dark:text-zinc-200 leading-none">
-              {selectedCountry.code}
-            </span>
+            <CountryFlag code={selectedCountry.code} name={selectedCountry.name} />
             <span className="font-mono">{selectedCountry.dialCode}</span>
             <ChevronDown className="w-3 h-3 text-slate-400 dark:text-zinc-400" />
           </button>
@@ -190,10 +222,8 @@ export const InternationalPhoneInput: React.FC<InternationalPhoneInputProps> = (
                         isSelected ? 'bg-blue-50/70 dark:bg-zinc-800 font-bold text-[#005BAC] dark:text-blue-400' : 'text-slate-700 dark:text-zinc-200'
                       }`}
                     >
-                      <div className="flex items-center space-x-2 truncate">
-                        <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-slate-100 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-slate-700 dark:text-zinc-300 shrink-0">
-                          {c.code}
-                        </span>
+                      <div className="flex items-center space-x-2.5 truncate">
+                        <CountryFlag code={c.code} name={c.name} />
                         <span className="truncate">{c.name}</span>
                       </div>
                       <div className="flex items-center space-x-1.5 shrink-0 ml-2 font-mono text-[11px] text-slate-500 dark:text-zinc-400">

@@ -157,7 +157,7 @@ async function startServer() {
       res.json({
         success: true,
         data: {
-          users: usersList,
+          users: sanitizeUsers(usersList),
           reports: reportsList,
           messages: messagesList,
           auditLogs: auditLogsList,
@@ -2810,7 +2810,7 @@ Perform full content analysis and provide structured metrics in JSON:
   // Vite development middleware vs Static Production
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
-      server: { middlewareMode: true, hmr: false },
+      server: { middlewareMode: true, hmr: false, ws: false },
       appType: 'spa',
     });
     app.use(vite.middlewares);
@@ -2835,11 +2835,90 @@ Perform full content analysis and provide structured metrics in JSON:
   });
 }
 
+function isMeaninglessOrGibberishText(title: string, description: string): boolean {
+  const combined = `${title || ''} ${description || ''}`.trim();
+  const compact = combined.replace(/[\s\p{P}\p{S}_]+/gu, '');
+  if (compact.length < 8) return true;
+
+  // Check for long runs of the same character (e.g., "KKKKKKKK", "BBBBBBBB", "ሀሀሀሀሀሀ")
+  if (/(.)\1{4,}/u.test(compact)) return true;
+
+  // Check for repeated short patterns (e.g., "abababab", "jkjkjkjk", "123123123")
+  if (/(.{2,3})\1{3,}/iu.test(compact)) return true;
+
+  // Check unique character diversity and dominant single character ratio
+  const chars = Array.from(compact.toLowerCase());
+  const freq = new Map<string, number>();
+  for (const ch of chars) {
+    freq.set(ch, (freq.get(ch) || 0) + 1);
+  }
+  const maxFreq = Math.max(...freq.values());
+  if (chars.length >= 6 && maxFreq / chars.length >= 0.5) return true;
+  if (chars.length >= 8 && freq.size <= 3) return true;
+
+  // If strictly digits only
+  if (/^\d+$/.test(compact)) return true;
+
+  // For Latin-script text, check keyboard mash / missing vowels
+  const hasAmharic = /[\u1200-\u137F]/.test(combined);
+  if (!hasAmharic) {
+    const latinLetters = (compact.match(/[a-z]/gi) || []);
+    if (latinLetters.length >= 8) {
+      const vowels = (compact.match(/[aeiouy]/gi) || []).length;
+      if (vowels / latinLetters.length < 0.12) return true;
+      if (/[bcdfghjklmnpqrstvwxz]{7,}/i.test(compact)) return true;
+    }
+    const lowerCombined = combined.toLowerCase();
+    if (/^(asdf|qwer|zxcv|hjkl|yuio|bnm)+/i.test(compact) && compact.length < 24) return true;
+    const words = lowerCombined.split(/\s+/).filter((w) => w.replace(/[^a-z\d]/g, '').length >= 2);
+    if (words.length > 0 && words.every((w) => /^(.)\1+$/i.test(w.replace(/[^a-z\d]/g, '')))) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
 function generateFallbackAiAnalysis(title: string, description: string, category: string, targetLanguage?: string) {
   const rawText = (title || '') + ' ' + (description || '');
   const isAmharic = Boolean(targetLanguage === 'am' || /[\u1200-\u137F]/.test(rawText));
   const text = rawText.toLowerCase();
-  
+
+  // Immediately flag meaningless / repeated-character / gibberish submissions
+  if (isMeaninglessOrGibberishText(title, description)) {
+    const shortTitle = (title || '').trim().slice(0, 40) || (isAmharic ? 'ያልተገለጸ' : 'Untitled');
+    return {
+      suggestedCategory: isAmharic ? 'አይፈለጌ / ትርጉም የሌለው ግቤት' : 'Spam / Invalid Submission',
+      priority: isAmharic ? 'ዝቅተኛ' : 'Low',
+      priorityReasoning: isAmharic
+        ? 'የቀረበው ጽሁፍ የተደጋገሙ ወይም ትርጉም የሌላቸው ፊደላት/ቃላት ስላሉት እንደ አይፈለጌ (Spam) ተለይቶ ዝቅተኛ ቅድሚያ ተሰጥቶታል።'
+        : 'Submission contains repeated characters or meaningless/random text and was flagged as likely spam with Low priority.',
+      spamScore: 92,
+      isSpam: true,
+      duplicateScore: 0,
+      duplicateNotes: isAmharic
+        ? 'ጽሁፉ ትርጉም ያለው የክስተት መረጃ ስለሌለው የተመሳሳይነት ፍተሻ አልተካሄደም።'
+        : 'Duplicate check skipped because input lacks meaningful incident content.',
+      offensiveLanguageScore: 0,
+      languageDetected: isAmharic ? 'አማርኛ (Amharic)' : 'Unknown / Invalid Input',
+      aiSummary: isAmharic
+        ? `ይህ ጥቆማ ("${shortTitle}") ትርጉም ያለው የክስተት መረጃ የሌለው፣ በአብዛኛው የተደጋገሙ ወይም የዘፈቀደ ፊደላትን የያዘ ነው። ለምርመራ ከመመደቡ በፊት ውድቅ እንዲደረግ ወይም ግልጽ መረጃ እንዲጠየቅ ይመከራል።`
+        : `This submission ("${shortTitle}") appears to contain random or repeated characters with no meaningful incident details. Recommend rejecting as spam or requesting a clear, valid description before assigning.`,
+      keywords: isAmharic
+        ? ['አይፈለጌ መልዕክት', 'ትርጉም የሌለው ጽሁፍ', 'ማረጋገጫ ያስፈልጋል']
+        : ['Likely Spam', 'Invalid Input', 'Needs Review'],
+      verificationTips: isAmharic
+        ? [
+            'ይህን ጥቆማ እንደ አይፈለጌ (Spam) ወይም የሙከራ ግቤት በመቁጠር ውድቅ ያድርጉት።',
+            'እውነተኛ ጉዳይ ከሆነ ላኪው ግልጽ ርዕስ እና ዝርዝር ማብራሪያ እንዲያቀርብ ይጠይቁ።',
+          ]
+        : [
+            'Reject this submission as spam or invalid test input.',
+            'If submitted unintentionally, ask the citizen to resubmit with a clear title and description.',
+          ],
+    };
+  }
+
   let rawPriority = 'Medium';
   if (
     text.includes('urgent') ||
@@ -2874,6 +2953,12 @@ function generateFallbackAiAnalysis(title: string, description: string, category
     rawPriority = 'Low';
   }
 
+  const wordCount = rawText.trim().split(/\s+/).filter(Boolean).length;
+  const isTooVague = wordCount < 3 || rawText.trim().length < 20;
+  if (isTooVague && rawPriority === 'Medium') {
+    rawPriority = 'Low';
+  }
+
   const priority = isAmharic
     ? rawPriority === 'Critical'
       ? 'ወሳኝ'
@@ -2902,8 +2987,12 @@ function generateFallbackAiAnalysis(title: string, description: string, category
   }
 
   const priorityReasoning = isAmharic
-    ? `በሪፖርቱ ይዘት ውስጥ በተገኙ ቁልፍ የክስተት ምልክቶች መሰረት ተገምግሞ ቅድሚያ ተሰጥቶታል።`
-    : `Automated rule-based heuristic identified key priority indicators in text.`;
+    ? isTooVague
+      ? 'የቀረበው መግለጫ በጣም አጭር ስለሆነ ዝቅተኛ ቅድሚያ ተሰጥቶታል፤ ተጨማሪ ዝርዝር መረጃ መጠየቅ ይመከራል።'
+      : `በሪፖርቱ ይዘት ውስጥ በተገኙ ቁልፍ የክስተት ምልክቶች መሰረት ተገምግሞ ቅድሚያ ተሰጥቶታል።`
+    : isTooVague
+      ? 'Description is very brief and lacks sufficient context, so Low priority was assigned pending more details.'
+      : `Automated rule-based heuristic identified key priority indicators in text.`;
 
   const safeCategory = isAmharic
     ? category === 'Public Safety' ? 'የህዝብ ደህንነት'
@@ -2917,8 +3006,12 @@ function generateFallbackAiAnalysis(title: string, description: string, category
     : category || 'Public Service Complaints';
 
   const aiSummary = isAmharic
-    ? `"${title}" በሚል ርዕስ የቀረበው የዜጋ ጥቆማ በ${safeCategory} ላይ ያተኮረ ሲሆን በአስቸኳይ በአዘጋጆች በኩል ተጣርቶ እንዲረጋገጥ ይመከራል።`
-    : `Citizen report titled "${title}" highlights community concerns regarding ${safeCategory}. Recommends fast-track editorial verification.`;
+    ? isTooVague
+      ? `"${title}" በሚል ርዕስ የቀረበው ጥቆማ በቂ ዝርዝር መረጃ የለውም። ለምርመራ ከመመደቡ በፊት ከዜጋው ተጨማሪ ማብራሪያ እንዲጠየቅ ይመከራል።`
+      : `"${title}" በሚል ርዕስ የቀረበው የዜጋ ጥቆማ በ${safeCategory} ላይ ያተኮረ ሲሆን በአዘጋጆች በኩል ተጣርቶ እንዲረጋገጥ ይመከራል።`
+    : isTooVague
+      ? `Report titled "${title}" is very brief and lacks sufficient detail. Recommend requesting additional information before dispatch.`
+      : `Citizen report titled "${title}" highlights community concerns regarding ${safeCategory}. Recommends editorial verification.`;
 
   const verificationTips = isAmharic
     ? [
@@ -2936,8 +3029,8 @@ function generateFallbackAiAnalysis(title: string, description: string, category
     suggestedCategory: safeCategory,
     priority: priority,
     priorityReasoning: priorityReasoning,
-    spamScore: text.length < 15 ? 45 : 5,
-    isSpam: text.length < 10,
+    spamScore: isTooVague ? 45 : 8,
+    isSpam: false,
     duplicateScore: 12,
     duplicateNotes: isAmharic
       ? 'በቅርብ 48 ሰዓታት ውስጥ ተመሳሳይ የአማራ ክልል ሪፖርት አልተገኘም።'

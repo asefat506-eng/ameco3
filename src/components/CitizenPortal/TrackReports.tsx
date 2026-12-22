@@ -259,18 +259,6 @@ export const TrackReports: React.FC<TrackReportsProps> = ({
               : 'Monitor real-time editorial reviews, investigative assignments, and case outcomes by entering your Report ID.'}
           </p>
         </div>
-
-        <div className="flex items-center space-x-3 bg-slate-50 dark:bg-slate-800/80 px-4 py-3 rounded-xl border border-slate-200 dark:border-slate-700 shrink-0">
-          <Lock className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-          <div className="text-xs">
-            <span className="font-bold text-slate-800 dark:text-slate-200 block">
-              {language === 'am' ? 'የተጠበቀ የመከታተያ መዝገብ' : 'Encrypted Tracking Registry'}
-            </span>
-            <span className="text-slate-500 dark:text-slate-400 text-[11px]">
-              {language === 'am' ? 'በመለያ ቁጥርዎ በማንኛውም ጊዜ ሂደቱን መከታተል ይችላሉ' : 'Track progress at any time using your Report ID'}
-            </span>
-          </div>
-        </div>
       </div>
 
       {/* Main Track Search Bar */}

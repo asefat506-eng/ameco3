@@ -451,7 +451,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
       setRegError(
         isAm
           ? 'ይህ የኢሜይል አድራሻ አስቀድሞ ተመዝግቧል። እባክዎ በቀጥታ ይግቡ ወይም የይለፍ ቃልዎን ይቀይሩ።'
-          : 'This account is already registered. Please sign in to continue.'
+          : 'This email address is already registered. Please sign in or reset your password.'
       );
       return;
     }
@@ -492,8 +492,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({
       if (existingPhoneUser) {
         setRegError(
           isAm
-            ? 'ይህ ስልክ ቁጥር አስቀድሞ ተመዝግቧል። እባክዎ በቀጥታ ይግቡ።'
-            : 'This account is already registered. Please sign in to continue.'
+            ? 'ይህ ስልክ ቁጥር በሌላ አካውንት አስቀድሞ ተመዝግቧል። እባክዎ ሌላ ስልክ ቁጥር ይጠቀሙ ወይም በተመዘገበው አካውንት ይግቡ።'
+            : 'This phone number is already registered to another account. Please use a different phone number or sign in with that account.'
         );
         return;
       }
@@ -639,10 +639,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({
           {/* Footer Security Tag */}
           <div className="relative z-10 border-t border-slate-200 dark:border-zinc-800 pt-6 mt-8 flex items-center justify-between text-[10px] font-mono text-slate-500 dark:text-zinc-400">
             <span>AMECO Security Guard</span>
-            <span className="flex items-center space-x-1 text-emerald-600 dark:text-emerald-400 font-bold">
-              <Globe className="w-3 h-3" />
-              <span>TLS 256-Bit Encrypted Access</span>
-            </span>
           </div>
         </div>
 
@@ -1093,7 +1089,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                     value={regEmail}
                     onChange={setRegEmail}
                     placeholder={isAm ? 'ለምሳሌ፡ name@domain.com ወይም user@ameco.et' : 'e.g. name@domain.com or user@ameco.et'}
-                    requiredBadgeText={isAm ? 'ግዴታ' : 'Mandatory'}
                   />
 
                   {/* Phone number field (International & Ethiopia) */}

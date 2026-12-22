@@ -132,7 +132,27 @@ export async function seedDatabaseIfEmpty(): Promise<void> {
         }
         console.log('[PostgreSQL] Successfully seeded PostgreSQL database!');
       } else {
-        console.log(`[PostgreSQL] Database active with ${existingPgUsers.length} users.`);
+        let addedCount = 0;
+        for (const u of INITIAL_USERS) {
+          const exists = existingPgUsers.some(
+            (eu) => eu.id === u.id || (eu.email && u.email && eu.email.toLowerCase() === u.email.toLowerCase())
+          );
+          if (!exists) {
+            const hashedPassword = await getHashedDefaultPasswordForUser(u);
+            await pgUpsertUser({
+              ...u,
+              userId: u.userId || u.id,
+              password: hashedPassword,
+              createdAt: u.createdAt || new Date().toISOString(),
+              updatedAt: u.updatedAt || new Date().toISOString(),
+            });
+            addedCount++;
+          }
+        }
+        if (addedCount > 0) {
+          console.log(`[PostgreSQL] Synced ${addedCount} missing initial account(s) (including partner institutions).`);
+        }
+        console.log(`[PostgreSQL] Database active with ${existingPgUsers.length + addedCount} users.`);
       }
     } catch (pgErr: any) {
       console.warn('[PostgreSQL] Seeding notice:', pgErr.message);

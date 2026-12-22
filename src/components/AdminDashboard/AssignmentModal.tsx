@@ -391,9 +391,6 @@ export const AssignmentModal: React.FC<AssignmentModalProps> = ({
                     ? (isAm ? 'የምርመራ ቡድን በድጋሚ መድብ' : 'Reassign Investigation Unit')
                     : (isAm ? 'የምርመራ ቡድን መድብ' : 'Assign Investigation Unit')}
                 </h2>
-                <span className="px-2 py-0.5 bg-black/30 text-amber-300 text-[10px] font-bold uppercase tracking-wider rounded-md border border-amber-300/30">
-                  {isAlreadyAssigned ? (isAm ? 'ድጋሚ ምደባ' : 'Case Reassignment') : (isAm ? 'የምደባ መቆጣጠሪያ' : 'Dispatch Console')}
-                </span>
               </div>
               <p className="text-xs text-blue-100/90">
                 {isAlreadyAssigned

@@ -28,7 +28,8 @@ import {
   ExternalLink,
   Lock,
   Newspaper,
-  Check
+  Check,
+  Trash2
 } from 'lucide-react';
 import { exportReportsToCSV } from '../../utils/csvExport';
 import { useLanguage } from '../../context/LanguageContext';
@@ -39,6 +40,7 @@ interface AdminOverviewProps {
   departments: Department[];
   onOpenReviewModal: (report: ReportItem) => void;
   onOpenAssignModal: (report: ReportItem) => void;
+  onDeleteReport?: (reportId: string) => void;
 }
 
 export const AdminOverview: React.FC<AdminOverviewProps> = ({
@@ -47,6 +49,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
   departments,
   onOpenReviewModal,
   onOpenAssignModal,
+  onDeleteReport,
 }) => {
   const { language, t, translateCategory, translatePriority, translateStatus } = useLanguage();
   const [statusFilter, setStatusFilter] = useState<string>('All');
@@ -54,6 +57,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
   const [zoneFilter, setZoneFilter] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [viewMode, setViewMode] = useState<'grouped' | 'table'>('grouped');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   // Track expanded state for each zone (default: all expanded for quick viewing)
   const [expandedZones, setExpandedZones] = useState<Record<string, boolean>>({});
@@ -916,6 +920,36 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
                                       <span>{language === 'am' ? 'መድብ' : 'Assign'}</span>
                                     </button>
                                   )}
+
+                                  {onDeleteReport && (
+                                    confirmDeleteId === report.id ? (
+                                      <div className="flex items-center space-x-1">
+                                        <button
+                                          onClick={() => {
+                                            onDeleteReport(report.id);
+                                            setConfirmDeleteId(null);
+                                          }}
+                                          className="px-2.5 py-1.5 bg-red-600 hover:bg-red-700 text-white font-bold rounded-lg text-xs cursor-pointer"
+                                        >
+                                          {language === 'am' ? 'አረጋግጥ' : 'Confirm'}
+                                        </button>
+                                        <button
+                                          onClick={() => setConfirmDeleteId(null)}
+                                          className="px-2 py-1.5 bg-slate-200 hover:bg-slate-300 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 font-bold rounded-lg text-xs cursor-pointer"
+                                        >
+                                          {language === 'am' ? 'ተው' : 'Cancel'}
+                                        </button>
+                                      </div>
+                                    ) : (
+                                      <button
+                                        onClick={() => setConfirmDeleteId(report.id)}
+                                        className="p-1.5 bg-red-50 hover:bg-red-100 dark:bg-red-950/60 dark:hover:bg-red-900/80 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-800 rounded-lg transition-colors cursor-pointer"
+                                        title={language === 'am' ? 'ሪፖርቱን ሰርዝ' : 'Delete Report'}
+                                      >
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                      </button>
+                                    )
+                                  )}
                                 </div>
                               </div>
                             </div>
@@ -1046,6 +1080,36 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
                               <UserPlus className="w-3 h-3" />
                               <span>{language === 'am' ? 'መድብ' : 'Assign'}</span>
                             </button>
+                          )}
+
+                          {onDeleteReport && (
+                            confirmDeleteId === r.id ? (
+                              <span className="inline-flex items-center space-x-1">
+                                <button
+                                  onClick={() => {
+                                    onDeleteReport(r.id);
+                                    setConfirmDeleteId(null);
+                                  }}
+                                  className="px-2 py-1 bg-red-600 hover:bg-red-700 text-white font-bold rounded-lg text-[10px] cursor-pointer"
+                                >
+                                  {language === 'am' ? 'አረጋግጥ' : 'Confirm'}
+                                </button>
+                                <button
+                                  onClick={() => setConfirmDeleteId(null)}
+                                  className="px-1.5 py-1 bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold rounded-lg text-[10px] cursor-pointer"
+                                >
+                                  {language === 'am' ? 'ተው' : 'Cancel'}
+                                </button>
+                              </span>
+                            ) : (
+                              <button
+                                onClick={() => setConfirmDeleteId(r.id)}
+                                className="p-1.5 bg-red-50 hover:bg-red-100 dark:bg-red-950/60 dark:hover:bg-red-900/80 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-800 rounded-lg transition-colors cursor-pointer align-middle"
+                                title={language === 'am' ? 'ሪፖርቱን ሰርዝ' : 'Delete Report'}
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )
                           )}
                         </td>
                       </tr>

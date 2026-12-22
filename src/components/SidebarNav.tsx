@@ -265,15 +265,13 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
                       onClose();
                       onOpenSubmitModal('tipoff');
                     }}
-                    className="w-full text-left px-3.5 py-2.5 rounded-xl text-xs font-bold flex items-center justify-between transition-all bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/50"
+                    className="w-full text-left px-3.5 py-2.5 rounded-xl text-xs font-semibold flex items-center justify-between transition-all text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-900 hover:text-slate-900 dark:hover:text-white"
                   >
                     <div className="flex items-center space-x-2.5">
-                      <PlusCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                      <PlusCircle className="w-4 h-4" />
                       <span>{isAm ? 'ክስተት / ጥቆማ አስገባ' : t('nav.submitIncident', 'Submit Incident')}</span>
                     </div>
-                    <span className="text-[9px] font-mono font-black uppercase px-1.5 py-0.5 bg-emerald-200/70 dark:bg-emerald-800/80 rounded">
-                      {isAm ? 'አዲስ' : 'New'}
-                    </span>
+                    <ChevronRight className="w-3.5 h-3.5 opacity-60" />
                   </button>
 
                   {/* 3. My Submissions */}
@@ -584,9 +582,6 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
                       <span>{isAm ? 'መርማሪዎች' : 'Investigators'}</span>
                     </div>
                     <div className="flex items-center space-x-1.5">
-                      <span className="px-1.5 py-0.5 text-[9px] font-bold rounded-md bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 font-mono">
-                        {isAm ? 'ዝርዝር እና ውይይት' : 'Directory & Chat'}
-                      </span>
                       <ChevronRight className="w-3.5 h-3.5 opacity-60" />
                     </div>
                   </button>
@@ -608,9 +603,6 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
                       <span>{isAm ? 'አሳታሚዎች (ሚዲያ)' : 'Publishers'}</span>
                     </div>
                     <div className="flex items-center space-x-1.5">
-                      <span className="px-1.5 py-0.5 text-[9px] font-bold rounded-md bg-purple-100 dark:bg-purple-950/80 text-purple-700 dark:text-purple-300 font-mono">
-                        {isAm ? 'ዝርዝር እና ውይይት' : 'Directory & Chat'}
-                      </span>
                       <ChevronRight className="w-3.5 h-3.5 opacity-60" />
                     </div>
                   </button>
@@ -632,9 +624,6 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
                       <span>{isAm ? 'ተቋማት (ኤጀንሲዎች)' : 'Institutions'}</span>
                     </div>
                     <div className="flex items-center space-x-1.5">
-                      <span className="px-1.5 py-0.5 text-[9px] font-bold rounded-md bg-blue-100 dark:bg-blue-950/80 text-blue-700 dark:text-blue-300 font-mono">
-                        {isAm ? 'ዝርዝር እና ውይይት' : 'Directory & Chat'}
-                      </span>
                       <ChevronRight className="w-3.5 h-3.5 opacity-60" />
                     </div>
                   </button>
