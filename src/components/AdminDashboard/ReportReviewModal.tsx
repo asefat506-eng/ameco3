@@ -834,10 +834,9 @@ export const ReportReviewModal: React.FC<ReportReviewModalProps> = ({
                 mediaList={reportMediaList}
                 verifiedChannels={verifiedChannels}
                 currentUser={currentUser}
-                canManage={true}
+                canManage={false}
                 isAdmin={true}
                 compactEmpty={true}
-                onAddMedia={onAddMedia}
                 onDeleteMedia={onDeleteMedia}
                 onSetPrimaryMedia={onSetPrimaryMedia}
                 onVerifyMedia={onVerifyMedia}
@@ -958,16 +957,6 @@ export const ReportReviewModal: React.FC<ReportReviewModalProps> = ({
                       ? (isAm ? 'አሳታሚ ቀይር' : 'Reassign Publisher')
                       : (isAm ? 'ለአሳታሚ መድብ' : 'Assign to Publisher')}
                   </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleStatusChange('Published')}
-                  className="px-3.5 py-2 bg-slate-200/80 hover:bg-slate-300/80 dark:bg-zinc-800 dark:hover:bg-zinc-700 border border-slate-300 dark:border-zinc-700 text-slate-600 dark:text-zinc-300 font-semibold rounded-xl flex items-center space-x-1.5 cursor-pointer transition-colors"
-                  title={isAm ? 'እንደ ይፋዊ የዜና መግለጫ አትም' : 'Publish as Official News Bulletin'}
-                >
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>{isAm ? 'አጽድቅና አትም' : 'Approve & Publish'}</span>
                 </button>
               </>
             )}

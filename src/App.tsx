@@ -55,6 +55,7 @@ import {
 
 import { Navbar } from './components/Navbar';
 import { SidebarNav } from './components/SidebarNav';
+import { MobileBottomNav } from './components/MobileBottomNav';
 import { AmecoLogo } from './components/AmecoLogo';
 import { NotificationDrawer } from './components/NotificationDrawer';
 import { LoginPage } from './components/Auth/LoginPage';
@@ -1254,7 +1255,7 @@ function AppContent() {
       />
 
       {/* Main Content Viewport */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-6">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-4 md:pb-0">
         {/* Citizen Portal Views */}
         {activeTab === 'home' && (
           <CitizenHome
@@ -1414,9 +1415,23 @@ function AppContent() {
             onLogout={handleLogout}
             onNavigateTab={setActiveTab}
             onUpdateProfile={(updated) => {
-              const fullUser = { ...currentUser, ...updated };
+              const fullUser: UserProfile = { ...currentUser, ...updated, id: currentUser.id };
               setCurrentUser(fullUser);
-              setUsers((prev) => prev.map((u) => (u.id === fullUser.id ? fullUser : u)));
+              setUsers((prev) => {
+                const exists = prev.some((u) => u.id === fullUser.id);
+                return exists
+                  ? prev.map((u) => (u.id === fullUser.id ? fullUser : u))
+                  : [fullUser, ...prev];
+              });
+              try {
+                const stored = localStorage.getItem('ameco_custom_users');
+                const parsed: UserProfile[] = stored ? JSON.parse(stored) : [];
+                const nextCustom = [
+                  fullUser,
+                  ...parsed.filter((u) => u.id !== fullUser.id),
+                ];
+                localStorage.setItem('ameco_custom_users', JSON.stringify(nextCustom));
+              } catch {}
               saveUserApi(fullUser).catch((err) => console.error('Error saving profile to Cloud SQL:', err));
             }}
           />
@@ -1686,7 +1701,7 @@ function AppContent() {
       </main>
 
       {/* Footer with Social Contact Links */}
-      <footer className="bg-slate-100 dark:bg-slate-950 text-slate-700 dark:text-slate-400 text-xs py-8 border-t border-slate-200 dark:border-slate-800 no-print mt-auto transition-colors">
+      <footer className="bg-slate-100 dark:bg-slate-950 text-slate-700 dark:text-slate-400 text-xs pt-8 pb-24 md:pb-8 border-t border-slate-200 dark:border-slate-800 no-print mt-auto transition-colors">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row items-center justify-between gap-6">
           <div className="flex flex-col sm:flex-row items-center space-y-2 sm:space-y-0 sm:space-x-3 text-center sm:text-left">
             <AmecoLogo size="sm" showSubtitle={false} />
@@ -1747,6 +1762,15 @@ function AppContent() {
           </div>
         </div>
       </footer>
+
+      {/* Mobile-Only Bottom Navigation Bar (hidden on desktop md+) */}
+      <MobileBottomNav
+        currentUser={currentUser}
+        activeTab={activeTab}
+        setActiveTab={setActiveTab}
+        unreadCount={unreadCount}
+        onOpenSubmitModal={() => setSubmitReportModalOpen(true)}
+      />
 
       {/* Global Modals & Drawers */}
 

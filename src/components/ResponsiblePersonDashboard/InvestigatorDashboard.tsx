@@ -146,8 +146,12 @@ export const InvestigatorDashboard: React.FC<InvestigatorDashboardProps> = ({
       m.channelId === `case-${activeReport.id}` ||
       m.senderRole === 'Institution' ||
       m.recipientRole === 'Institution' ||
+      m.senderRole === 'Publisher' ||
+      m.recipientRole === 'Publisher' ||
       (Boolean(activeReport.institutionId) &&
-        (m.recipientId === activeReport.institutionId || m.senderId === activeReport.institutionId))
+        (m.recipientId === activeReport.institutionId || m.senderId === activeReport.institutionId)) ||
+      (Boolean(activeReport.assignedPublisherId) &&
+        (m.recipientId === activeReport.assignedPublisherId || m.senderId === activeReport.assignedPublisherId))
     );
   };
 

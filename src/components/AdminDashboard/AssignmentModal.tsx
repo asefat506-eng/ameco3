@@ -279,38 +279,26 @@ export const AssignmentModal: React.FC<AssignmentModalProps> = ({
           }
         }
 
-        // 3. Location Scope Filter (Only when not explicitly searching by name across all)
-        if (locationScope === 'station' && !nameSearch.trim()) {
-          const inLoc = isInvestigatorInLocation(inv, selectedLocation);
-          if (!inLoc) return false;
-        }
-
         return true;
       })
       .sort((a, b) => {
-        // Sort priority:
-        // 1. In target location first
-        const aInLoc = isInvestigatorInLocation(a, selectedLocation) ? 0 : 1;
-        const bInLoc = isInvestigatorInLocation(b, selectedLocation) ? 0 : 1;
-        if (aInLoc !== bInLoc) return aInLoc - bInLoc;
-
-        // 2. Availability (Available > Busy > On Leave)
+        // 1. Availability (Available > Busy > On Leave)
         const aAvail = getInvestigatorAvailability(a);
         const bAvail = getInvestigatorAvailability(b);
         const availScore = (av: string) => (av === 'Available' ? 0 : av === 'Busy' ? 1 : 2);
         if (availScore(aAvail) !== availScore(bAvail)) return availScore(aAvail) - availScore(bAvail);
 
-        // 3. Specialization match
+        // 2. Specialization match
         const aSpec = normalize(getInvestigatorSpecialization(a));
         const bSpec = normalize(getInvestigatorSpecialization(b));
         const aMatch = aSpec.includes(reportCategoryNorm) || reportCategoryNorm.includes(aSpec) ? 0 : 1;
         const bMatch = bSpec.includes(reportCategoryNorm) || reportCategoryNorm.includes(bSpec) ? 0 : 1;
         if (aMatch !== bMatch) return aMatch - bMatch;
 
-        // 4. Active workload (fewer active cases first)
+        // 3. Active workload (fewer active cases first)
         return getInvestigatorActiveCases(a) - getInvestigatorActiveCases(b);
       });
-  }, [responsiblePersons, nameSearch, selectedDepartment, locationScope, selectedLocation, report?.category]);
+  }, [responsiblePersons, nameSearch, selectedDepartment, report?.category]);
 
   // Auto-select top candidate if current selection is invalid or empty
   useEffect(() => {
@@ -452,11 +440,11 @@ export const AssignmentModal: React.FC<AssignmentModalProps> = ({
               </span>
             </div>
 
-            {/* Filter Inputs Grid: 1. Name Search | 2. Department Combo Box | 3. Location Select */}
+            {/* Filter Inputs Grid: 1. Name Search | 2. Department Combo Box */}
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
               
               {/* 1. Investigator Name Search */}
-              <div className="sm:col-span-5 relative">
+              <div className="sm:col-span-6 relative">
                 <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-slate-400" />
                 <input
                   id="input-search-investigator-name"
@@ -478,7 +466,7 @@ export const AssignmentModal: React.FC<AssignmentModalProps> = ({
               </div>
 
               {/* 2. Department Desk Combo Box (Select) */}
-              <div className="sm:col-span-4 relative">
+              <div className="sm:col-span-6 relative">
                 <Building2 className="w-3.5 h-3.5 absolute left-3 top-2.5 text-slate-400 pointer-events-none" />
                 <select
                   id="select-investigator-department"
@@ -496,91 +484,6 @@ export const AssignmentModal: React.FC<AssignmentModalProps> = ({
                 <ChevronDown className="w-3.5 h-3.5 absolute right-2.5 top-2.5 text-slate-400 pointer-events-none" />
               </div>
 
-              {/* 3. Location Scope Selector / Toggle */}
-              <div className="sm:col-span-3 relative">
-                <button
-                  type="button"
-                  onClick={() => setShowLocationPicker((prev) => !prev)}
-                  className="w-full px-2.5 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 font-medium flex items-center justify-between hover:border-[#005BAC] transition-colors cursor-pointer"
-                >
-                  <div className="flex items-center space-x-1.5 truncate">
-                    <MapPin className="w-3.5 h-3.5 text-[#005BAC] shrink-0" />
-                    <span className="truncate">{locationScope === 'all' ? (isAm ? 'ሁሉም አካባቢዎች' : 'All Locations') : selectedLocation}</span>
-                  </div>
-                  <ChevronDown className="w-3 h-3 text-slate-400 shrink-0 ml-1" />
-                </button>
-
-                {/* Location Picker Dropdown */}
-                {showLocationPicker && (
-                  <div className="absolute z-30 top-full right-0 mt-1 w-64 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-xl p-2.5 space-y-1.5 animate-in fade-in zoom-in-95">
-                    <div className="flex items-center space-x-1 border-b border-slate-100 dark:border-slate-800 pb-1.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setLocationScope('station');
-                          setShowLocationPicker(false);
-                        }}
-                        className={`flex-1 py-1 px-2 text-[10px] rounded font-bold transition-colors cursor-pointer ${
-                          locationScope === 'station'
-                            ? 'bg-[#005BAC] text-white'
-                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                        }`}
-                      >
-                        {isAm ? 'በአካባቢው የተመደበ' : 'Stationed Locally'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setLocationScope('all');
-                          setShowLocationPicker(false);
-                        }}
-                        className={`flex-1 py-1 px-2 text-[10px] rounded font-bold transition-colors cursor-pointer ${
-                          locationScope === 'all'
-                            ? 'bg-[#005BAC] text-white'
-                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                        }`}
-                      >
-                        {isAm ? 'ሁሉም ዞኖች' : 'All Regions'}
-                      </button>
-                    </div>
-
-                    <div className="relative pt-1">
-                      <Search className="w-3 h-3 absolute left-2.5 top-3.5 text-slate-400" />
-                      <input
-                        type="text"
-                        value={locationSearch}
-                        onChange={(e) => setLocationSearch(e.target.value)}
-                        placeholder={isAm ? 'ከተማ / ወረዳ ፈልግ...' : 'Search city/town...'}
-                        className="w-full pl-7 pr-2 py-1 text-[11px] rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 outline-none"
-                      />
-                    </div>
-
-                    <div className="max-h-40 overflow-y-auto space-y-0.5">
-                      {filteredLocationOptions.map((loc) => (
-                        <button
-                          key={loc.name + loc.zone}
-                          type="button"
-                          onClick={() => {
-                            setSelectedLocation(loc.name);
-                            setLocationScope('station');
-                            setShowLocationPicker(false);
-                          }}
-                          className={`w-full text-left px-2 py-1.5 rounded text-[11px] flex items-center justify-between cursor-pointer ${
-                            (selectedLocation || '').toLowerCase() === (loc.name || '').toLowerCase()
-                              ? 'bg-blue-50 dark:bg-blue-950 text-[#005BAC] font-bold'
-                              : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300'
-                          }`}
-                        >
-                          <span className="truncate">{loc.label}</span>
-                          {(selectedLocation || '').toLowerCase() === (loc.name || '').toLowerCase() && (
-                            <Check className="w-3 h-3 text-[#005BAC]" />
-                          )}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
             </div>
           </div>
 
@@ -591,13 +494,12 @@ export const AssignmentModal: React.FC<AssignmentModalProps> = ({
                 <Users className="w-4 h-4 text-[#005BAC] dark:text-blue-400" />
                 <span>{isAm ? 'ዋና መርማሪ ይምረጡ' : 'Select Lead Investigator'}</span>
               </label>
-              {(nameSearch || selectedDepartment !== 'ALL' || locationScope === 'all') && (
+              {(nameSearch || selectedDepartment !== 'ALL') && (
                 <button
                   type="button"
                   onClick={() => {
                     setNameSearch('');
                     setSelectedDepartment('ALL');
-                    setLocationScope('station');
                   }}
                   className="text-[10px] text-[#005BAC] dark:text-blue-400 font-bold hover:underline cursor-pointer"
                 >
@@ -613,18 +515,17 @@ export const AssignmentModal: React.FC<AssignmentModalProps> = ({
                   {isAm ? 'ከመረጧቸው ማጣሪያዎች ጋር የሚዛመድ መርማሪ አልተገኘም።' : 'No investigators match your current filters.'}
                 </p>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  {isAm ? 'የፍለጋ ቃሉን ያጥፉ፣ ወይም "ሁሉንም ዞኖች" ይምረጡ።' : 'Try clearing the search query, selecting "All Department Desks", or switching to "All Regions".'}
+                  {isAm ? 'የፍለጋ ቃሉን ያጥፉ ወይም "ሁሉም የዲፓርትመንት ዴስኮች" ይምረጡ።' : 'Try clearing the search query or selecting "All Department Desks".'}
                 </p>
                 <button
                   type="button"
                   onClick={() => {
                     setNameSearch('');
                     setSelectedDepartment('ALL');
-                    setLocationScope('all');
                   }}
                   className="px-3 py-1.5 bg-[#005BAC] text-white rounded-lg font-bold text-xs hover:bg-blue-700 cursor-pointer inline-block"
                 >
-                  {isAm ? 'ሁሉንም የክልል መርማሪዎች ተመልከት' : 'View All Regional Investigators'}
+                  {isAm ? 'ሁሉንም መርማሪዎች ተመልከት' : 'View All Investigators'}
                 </button>
               </div>
             ) : (
@@ -693,20 +594,13 @@ export const AssignmentModal: React.FC<AssignmentModalProps> = ({
                         </span>
                       </div>
 
-                      {/* Middle row: Department & Station */}
+                      {/* Middle row: Department & Workload */}
                       <div className="text-[11px] space-y-0.5">
                         <div className="text-slate-700 dark:text-slate-300 font-medium truncate">
                           {department}
                         </div>
-                        <div className="flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400">
-                          <span className="flex items-center space-x-1 truncate">
-                            <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
-                            <span className="truncate">
-                              {inv.city || inv.cityTown || inv.zone || (isAm ? 'አማራ ክልል' : 'Amhara')}
-                              {inTargetLocation && (isAm ? ' (በአካባቢው)' : ' (Stationed)')}
-                            </span>
-                          </span>
-                          <span className="font-mono font-bold shrink-0 ml-1">
+                        <div className="flex items-center justify-end text-[10px] text-slate-500 dark:text-slate-400">
+                          <span className="font-mono font-bold shrink-0">
                             {activeCases} {isAm ? 'ጉዳዮች' : `active case${activeCases === 1 ? '' : 's'}`}
                           </span>
                         </div>
@@ -752,12 +646,6 @@ export const AssignmentModal: React.FC<AssignmentModalProps> = ({
               </div>
 
               <div className="flex items-center space-x-3 shrink-0 text-[11px] border-t sm:border-t-0 pt-2 sm:pt-0 border-blue-200 dark:border-slate-700">
-                <div>
-                  <span className="text-slate-400 text-[10px] block">{isAm ? 'አካባቢ' : 'Location'}</span>
-                  <span className="font-bold text-slate-800 dark:text-slate-200">
-                    {selectedInvestigator.city || selectedInvestigator.cityTown || selectedInvestigator.zone}
-                  </span>
-                </div>
                 <div>
                   <span className="text-slate-400 text-[10px] block">{isAm ? 'የስራ ጫና' : 'Active Workload'}</span>
                   <span className="font-bold font-mono text-slate-800 dark:text-slate-200">

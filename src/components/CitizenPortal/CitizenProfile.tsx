@@ -320,14 +320,17 @@ export const CitizenProfile: React.FC<CitizenProfileProps> = ({
         userId: currentUser.id,
         oldPassword: oldPassword || undefined,
         newPassword,
+        user: currentUser,
       });
 
       if (res.success) {
-        setPasswordSuccess(res.message || 'Password updated successfully.');
+        setPasswordSuccess(
+          res.message || (isAm ? 'የይለፍ ቃልዎ በተሳካ ሁኔታ ተዘምኗል።' : 'Password updated successfully.')
+        );
         setOldPassword('');
         setNewPassword('');
         setConfirmPassword('');
-        onUpdateProfile({ password: newPassword, isDefaultPassword: false });
+        onUpdateProfile({ ...(res.user || {}), isDefaultPassword: false });
         setTimeout(() => setPasswordSuccess(null), 5000);
       }
     } catch (err: any) {
@@ -1646,15 +1649,43 @@ export const CitizenProfile: React.FC<CitizenProfileProps> = ({
 
                 {/* Messages Box */}
                 <div className="h-44 overflow-y-auto p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 space-y-2.5 text-xs">
-                  {messages.filter((m) => m.reportId === selectedTip.id).length === 0 ? (
-                    <div className="text-center py-6 text-slate-400 dark:text-slate-500">
-                      <p>{isAm ? 'በዚህ ጉዳይ ላይ እስካሁን ምንም መልዕክት የለም።' : 'No messages yet on this case.'}</p>
-                      <p className="text-[11px] mt-0.5">{isAm ? 'ምስጢራዊ ጥያቄ ወይም ተጨማሪ ማስረጃ ከዚህ በታች መላክ ይችላሉ።' : 'Send a confidential inquiry or supplementary evidence update below.'}</p>
-                    </div>
-                  ) : (
-                    messages
-                      .filter((m) => m.reportId === selectedTip.id)
-                      .map((msg) => {
+                  {(() => {
+                    const citizenVisibleMessages = messages.filter((m) => {
+                      if (m.reportId !== selectedTip.id) return false;
+                      if (
+                        m.channelId?.startsWith('case-') ||
+                        m.channelId?.startsWith('admin-') ||
+                        m.channelId?.startsWith('broadcast-') ||
+                        m.isBroadcast
+                      ) {
+                        return false;
+                      }
+                      if (m.senderRole === 'Institution' || m.senderRole === 'Publisher') return false;
+                      if (m.recipientRole === 'Institution' || m.recipientRole === 'Publisher') return false;
+                      if (
+                        selectedTip.institutionId &&
+                        (m.senderId === selectedTip.institutionId || m.recipientId === selectedTip.institutionId)
+                      ) {
+                        return false;
+                      }
+                      if (
+                        selectedTip.assignedPublisherId &&
+                        (m.senderId === selectedTip.assignedPublisherId ||
+                          m.recipientId === selectedTip.assignedPublisherId)
+                      ) {
+                        return false;
+                      }
+                      return true;
+                    });
+                    if (citizenVisibleMessages.length === 0) {
+                      return (
+                        <div className="text-center py-6 text-slate-400 dark:text-slate-500">
+                          <p>{isAm ? 'በዚህ ጉዳይ ላይ እስካሁን ምንም መልዕክት የለም።' : 'No messages yet on this case.'}</p>
+                          <p className="text-[11px] mt-0.5">{isAm ? 'ምስጢራዊ ጥያቄ ወይም ተጨማሪ ማስረጃ ከዚህ በታች መላክ ይችላሉ።' : 'Send a confidential inquiry or supplementary evidence update below.'}</p>
+                        </div>
+                      );
+                    }
+                    return citizenVisibleMessages.map((msg) => {
                         const isMe = msg.senderId === currentUser.id;
                         return (
                           <div
@@ -1679,8 +1710,8 @@ export const CitizenProfile: React.FC<CitizenProfileProps> = ({
                             </span>
                           </div>
                         );
-                      })
-                  )}
+                      });
+                  })()}
                 </div>
 
                 {/* Send Message Input or Locked Notice */}

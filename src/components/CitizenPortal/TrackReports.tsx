@@ -101,10 +101,28 @@ export const TrackReports: React.FC<TrackReportsProps> = ({
     });
   }, [reports, currentUser]);
 
-  // Messages for active tracked report
+  // Messages for active tracked report (exclude internal Institution/Publisher/Admin chats)
   const activeMessages = useMemo(() => {
     if (!trackedReport) return [];
-    return messages.filter((m) => m.reportId === trackedReport.id || m.reportId === trackedReport.trackingCode);
+    const instId = (trackedReport as ReportItem).institutionId;
+    const pubId = (trackedReport as ReportItem).assignedPublisherId;
+    return messages.filter((m) => {
+      const matchesReport = m.reportId === trackedReport.id || m.reportId === trackedReport.trackingCode;
+      if (!matchesReport) return false;
+      if (
+        m.channelId?.startsWith('case-') ||
+        m.channelId?.startsWith('admin-') ||
+        m.channelId?.startsWith('broadcast-') ||
+        m.isBroadcast
+      ) {
+        return false;
+      }
+      if (m.senderRole === 'Institution' || m.senderRole === 'Publisher') return false;
+      if (m.recipientRole === 'Institution' || m.recipientRole === 'Publisher') return false;
+      if (instId && (m.senderId === instId || m.recipientId === instId)) return false;
+      if (pubId && (m.senderId === pubId || m.recipientId === pubId)) return false;
+      return true;
+    });
   }, [messages, trackedReport]);
 
   const workflowStages = useMemo(() => [
@@ -117,8 +135,56 @@ export const TrackReports: React.FC<TrackReportsProps> = ({
     { key: 'Published', label: language === 'am' ? 'ዜናው ታትሟል' : 'Published Bulletin' },
   ], [language]);
 
-  const getActiveStageIndex = (currentStatus: string) => {
-    const idx = workflowStages.findIndex((s) => s.key === currentStatus);
+  const getActiveStageIndex = (reportOrStatus: ReportItem | PublicSafeTipView | string) => {
+    const reportObj = typeof reportOrStatus === 'string' ? null : (reportOrStatus as ReportItem);
+    const statusStr = typeof reportOrStatus === 'string' ? reportOrStatus : (reportOrStatus.status || '');
+    const s = statusStr.trim().toLowerCase();
+
+    if (s === 'published') return 6;
+    if (
+      s === 'investigation completed' ||
+      s === 'verified & concluded' ||
+      s === 'assigned to publisher' ||
+      s === 'ready for publication' ||
+      Boolean(reportObj?.assignedPublisherId)
+    ) {
+      return 5;
+    }
+    if (
+      s === 'investigation in progress' ||
+      s === 'in progress' ||
+      s === 'waiting for citizen response' ||
+      s === 'need more info' ||
+      s === 'needs more information' ||
+      s === 'info requested'
+    ) {
+      return reportObj?.assignedTo?.responsiblePersonId || reportObj?.assignedTo?.department ? 4 : 2;
+    }
+    if (
+      s === 'assigned' ||
+      Boolean(reportObj?.assignedTo?.responsiblePersonId) ||
+      Boolean(reportObj?.assignedTo?.department)
+    ) {
+      return 3;
+    }
+    if (
+      s === 'under administrator review' ||
+      s === 'pending review' ||
+      s === 'under review' ||
+      s === 'in review'
+    ) {
+      return 2;
+    }
+    if (s === 'under ai review' || s === 'ai triaged' || s === 'ai review') {
+      return 1;
+    }
+    if (reportObj?.publicStatusUpdates?.some((u) => (u.stage || '').toLowerCase().includes('assign'))) {
+      return 3;
+    }
+    if (Boolean(reportObj?.aiAnalysis)) {
+      return 1;
+    }
+    const idx = workflowStages.findIndex((st) => st.key.toLowerCase() === s);
     return idx >= 0 ? idx : 0;
   };
 
@@ -433,25 +499,30 @@ export const TrackReports: React.FC<TrackReportsProps> = ({
                     <span>{language === 'am' ? 'የምርመራ እና የአርትዖት ሂደት' : 'Investigation & Editorial Workflow'}</span>
                   </span>
                   <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
-                    {language === 'am'
-                      ? `ደረጃ ${getActiveStageIndex(trackedReport.status) + 1} ከ ${workflowStages.length}`
-                      : `Step ${getActiveStageIndex(trackedReport.status) + 1} of ${workflowStages.length}`}
+                    {trackedReport.status === 'Rejected' || trackedReport.status === 'Closed'
+                      ? translateStatus(trackedReport.status)
+                      : language === 'am'
+                      ? `ደረጃ ${getActiveStageIndex(trackedReport) + 1} ከ ${workflowStages.length}`
+                      : `Step ${getActiveStageIndex(trackedReport) + 1} of ${workflowStages.length}`}
                   </span>
                 </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2 pt-1">
                   {workflowStages.map((stage, idx) => {
-                    const currentIdx = getActiveStageIndex(trackedReport.status);
+                    const currentIdx = getActiveStageIndex(trackedReport);
+                    const isRejectedOrClosed = trackedReport.status === 'Rejected' || trackedReport.status === 'Closed';
                     const isInvestigationDone = trackedReport.status === 'Investigation Completed';
                     const isPublished = trackedReport.status === 'Published';
 
-                    const isCompleted = isPublished
+                    const isCompleted = isRejectedOrClosed
+                      ? false
+                      : isPublished
                       ? true
                       : isInvestigationDone
                       ? idx <= 5
                       : idx < currentIdx;
 
-                    const isCurrent = !isPublished && !isInvestigationDone && idx === currentIdx;
+                    const isCurrent = !isRejectedOrClosed && !isPublished && !isInvestigationDone && idx === currentIdx;
 
                     return (
                       <div

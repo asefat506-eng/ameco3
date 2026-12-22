@@ -48,8 +48,32 @@ export const CitizenMessages: React.FC<CitizenMessagesProps> = ({
     }
   }, [initialSelectedReportId, citizenReports, selectedReportId]);
 
+  const isPublisherOrInstitution =
+    currentUser.role === 'Publisher' || currentUser.role === 'Institution';
+
+  const getVisibleMessagesForReport = (report?: ReportItem | null) => {
+    if (!report) return [];
+    return messages.filter((m) => {
+      if (m.reportId !== report.id) return false;
+      if (isPublisherOrInstitution) return true;
+      if (
+        m.channelId?.startsWith('case-') ||
+        m.channelId?.startsWith('admin-') ||
+        m.channelId?.startsWith('broadcast-') ||
+        m.isBroadcast
+      ) {
+        return false;
+      }
+      if (m.senderRole === 'Institution' || m.senderRole === 'Publisher') return false;
+      if (m.recipientRole === 'Institution' || m.recipientRole === 'Publisher') return false;
+      if (report.institutionId && (m.senderId === report.institutionId || m.recipientId === report.institutionId)) return false;
+      if (report.assignedPublisherId && (m.senderId === report.assignedPublisherId || m.recipientId === report.assignedPublisherId)) return false;
+      return true;
+    });
+  };
+
   const activeReport = citizenReports.find((r) => r.id === selectedReportId) || citizenReports[0];
-  const activeMessages = messages.filter((m) => m.reportId === activeReport?.id);
+  const activeMessages = getVisibleMessagesForReport(activeReport);
 
   const filteredReports = citizenReports.filter((r) => {
     const q = searchQuery.toLowerCase();
@@ -88,9 +112,6 @@ export const CitizenMessages: React.FC<CitizenMessagesProps> = ({
     };
     return map[status] || status;
   };
-
-  const isPublisherOrInstitution =
-    currentUser.role === 'Publisher' || currentUser.role === 'Institution';
 
   return (
     <div className="space-y-6 pb-16">
@@ -200,7 +221,7 @@ export const CitizenMessages: React.FC<CitizenMessagesProps> = ({
             <div className="space-y-2.5 max-h-[550px] overflow-y-auto pr-1">
               {filteredReports.map((item) => {
                 const isSelected = activeReport?.id === item.id;
-                const caseMsgs = messages.filter((m) => m.reportId === item.id);
+                const caseMsgs = getVisibleMessagesForReport(item);
                 const lastMsg = caseMsgs[caseMsgs.length - 1];
 
                 return (

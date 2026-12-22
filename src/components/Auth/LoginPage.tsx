@@ -219,7 +219,19 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         return;
       }
 
-      // If API error is credential rejection, try matching against current in-memory user list as fallback
+      // If server found the account and explicitly rejected the password (401), surface that error clearly
+      const errMsgLower = String(err?.message || '').toLowerCase();
+      if (
+        errMsgLower.includes('incorrect password') ||
+        errMsgLower.includes('invalid password') ||
+        errMsgLower.includes('ትክክለኛ ያልሆነ የይለፍ ቃል')
+      ) {
+        setLoginError(err.message);
+        setIsLoggingIn(false);
+        return;
+      }
+
+      // If API error is network/404, try matching against current in-memory user list as fallback
       const cleanLower = cleanInput.toLowerCase();
       const cleanInputDigits = cleanLower.replace(/\D/g, '');
       const isEmailInput = cleanLower.includes('@');
@@ -340,11 +352,19 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         }
 
         if (!isPassValid) {
-          setLoginError(
-            isAm
-              ? 'ትክክለኛ ያልሆነ የይለፍ ቃል። እባክዎ ያረጋግጡና በድጋሚ ይሞክሩ።'
-              : 'Invalid password. Please check your credentials and try again.'
-          );
+          if (!matchedUser.password) {
+            setLoginError(
+              isAm
+                ? 'የይለፍ ቃልዎ በሰርቨሩ ላይ ስላልተገኘ ማረጋገጥ አልተቻለም። እባክዎ ከታች "የይለፍ ቃል ረሱ?" የሚለውን በመጫን እንደገና ያዘጋጁ ወይም እንደገና ይመዝገቡ።'
+                : 'Your saved password is not on this server (it may have restarted). Please use "Reset your password" below or sign up again.'
+            );
+          } else {
+            setLoginError(
+              isAm
+                ? 'ትክክለኛ ያልሆነ የይለፍ ቃል። እባክዎ ያረጋግጡና በድጋሚ ይሞክሩ።'
+                : 'Invalid password. Please check your credentials and try again.'
+            );
+          }
           setIsLoggingIn(false);
           return;
         }

@@ -974,15 +974,29 @@ async function startServer() {
           (u.username && u.username.toLowerCase() === targetId)
       );
 
-      if (!user && fallbackUser) {
-        user = fallbackUser;
+      let isRecoveredCitizen = false;
+      if (
+        !user &&
+        fallbackUser &&
+        typeof fallbackUser === 'object' &&
+        fallbackUser.role === 'Citizen' &&
+        fallbackUser.id &&
+        String(fallbackUser.id).trim().toLowerCase() === targetId
+      ) {
+        user = {
+          ...fallbackUser,
+          id: String(fallbackUser.id).trim(),
+          role: 'Citizen',
+          password: undefined,
+        };
+        isRecoveredCitizen = true;
       }
 
       if (!user) {
         return res.status(404).json({ error: 'User account not found' });
       }
 
-      if (user.password && oldPassword) {
+      if (!isRecoveredCitizen && user.password && oldPassword) {
         const { matches } = await comparePassword(String(oldPassword), user.password);
         if (!matches) {
           // Fallback check against default credentials
@@ -1431,7 +1445,7 @@ async function startServer() {
       const updates = req.body;
 
       const allUsers = await getAllUsers();
-      const targetUser = allUsers.find((u) => u.id === id);
+      const targetUser = allUsers.find((u) => u.id.toLowerCase() === id.toLowerCase());
       if (!targetUser) {
         return res.status(404).json({ error: 'User account not found' });
       }
