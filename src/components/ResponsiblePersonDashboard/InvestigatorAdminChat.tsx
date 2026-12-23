@@ -72,6 +72,7 @@ export const InvestigatorAdminChat: React.FC<InvestigatorAdminChatProps> = ({
 
   // Input states
   const [inputText, setInputText] = useState<string>('');
+  const [quickInsert, setQuickInsert] = useState<{ text: string; id: number } | null>(null);
   const [selectedPriority, setSelectedPriority] = useState<'Normal' | 'High' | 'Urgent'>('Normal');
   const [referencedReportId, setReferencedReportId] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -178,7 +179,7 @@ export const InvestigatorAdminChat: React.FC<InvestigatorAdminChatProps> = ({
       ];
 
   const handleQuickResponse = (text: string) => {
-    setInputText((prev) => (prev ? `${prev} ${text}` : text));
+    setQuickInsert({ text, id: Date.now() });
   };
 
   return (
@@ -407,6 +408,7 @@ export const InvestigatorAdminChat: React.FC<InvestigatorAdminChatProps> = ({
 
           {/* Message Composer Footer */}
           <ChatComposer
+            insertRequest={quickInsert}
             onSend={(text, attachment) => handleSend(undefined, text, attachment)}
             placeholder={
               isAm

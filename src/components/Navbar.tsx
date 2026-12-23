@@ -13,7 +13,7 @@ import {
   Radio,
   Sun,
   Moon,
-  Globe,
+  Languages,
 } from 'lucide-react';
 
 interface NavbarProps {
@@ -163,7 +163,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               className="px-2.5 py-2 rounded-xl bg-slate-100 dark:bg-zinc-900 hover:bg-slate-200 dark:hover:bg-zinc-800 border border-slate-200 dark:border-zinc-800 text-slate-800 dark:text-zinc-200 hover:text-slate-900 dark:hover:text-white transition-all flex items-center space-x-1.5 focus:outline-none cursor-pointer"
               title={isAm ? 'Switch language to English' : 'ቋንቋውን ወደ አማርኛ ቀይር'}
             >
-              <Globe className="w-4 h-4 text-[#005BAC] dark:text-blue-400" />
+              <Languages className="w-4 h-4 text-[#005BAC] dark:text-blue-400" />
               <span className="text-[11px] font-mono font-bold text-slate-900 dark:text-white uppercase tracking-wider">
                 {isAm ? 'አማርኛ' : 'EN'}
               </span>

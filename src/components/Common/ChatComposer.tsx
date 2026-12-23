@@ -9,6 +9,7 @@ interface ChatComposerProps {
   disabled?: boolean;
   className?: string;
   sendLabel?: string;
+  insertRequest?: { text: string; id: number } | null;
   children?: React.ReactNode;
 }
 
@@ -37,6 +38,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
   disabled = false,
   className = '',
   sendLabel,
+  insertRequest,
   children,
 }) => {
   const { language } = useLanguage();
@@ -49,9 +51,19 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
   const [isRecording, setIsRecording] = useState(false);
   const [recordingError, setRecordingError] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const textInputRef = useRef<HTMLInputElement>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const recordingStreamRef = useRef<MediaStream | null>(null);
   const recordingChunksRef = useRef<Blob[]>([]);
+
+  useEffect(() => {
+    if (!insertRequest?.text) return;
+    setText((prev) => {
+      const trimmed = prev.trim();
+      return trimmed ? `${trimmed} ${insertRequest.text}` : insertRequest.text;
+    });
+    textInputRef.current?.focus();
+  }, [insertRequest]);
 
   useEffect(() => () => {
     recordingStreamRef.current?.getTracks().forEach((track) => track.stop());
@@ -212,6 +224,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
           {isRecording ? <Square className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
         </button>
         <input
+          ref={textInputRef}
           type="text"
           value={text}
           onChange={(event) => setText(event.target.value)}

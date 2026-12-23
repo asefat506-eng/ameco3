@@ -939,9 +939,10 @@ function AppContent() {
     } else if (currentUser.role === 'ResponsiblePerson') {
       senderDisplayName = `AMECO Investigator (${currentUser.department || 'Unit'})`;
     } else if (isInstitutionPortalRole(currentUser.role)) {
-      senderDisplayName = isInstitutionPortalRole(currentUser.role)
-        ? `${currentUser.fullName} (Publisher)`
-        : `${currentUser.institutionName || currentUser.fullName} (${currentUser.institutionCategory || 'Agency'})`;
+      senderDisplayName =
+        currentUser.role === 'Publisher'
+          ? `${currentUser.fullName} (Publisher)`
+          : `${currentUser.institutionName || currentUser.fullName} (${currentUser.institutionCategory || 'Agency'})`;
     } else if (currentUser.role === 'Administrator') {
       senderDisplayName = `${currentUser.fullName} (Administrator)`;
     }
@@ -966,29 +967,64 @@ function AppContent() {
       ? 'ADM-001'
       : extra?.recipientId || (reportIdOrChannel.startsWith('INV-') || reportIdOrChannel.startsWith('INST-') ? reportIdOrChannel : undefined);
 
+    const targetReport = extra?.reportId ? reports.find((r) => r.id === extra.reportId) : undefined;
+    const targetUser = recipientId ? users.find((u) => u.id === recipientId) : null;
+
+    const isPublisherCaseThread =
+      isCaseConversation &&
+      (currentUser.role === 'Publisher' ||
+        targetUser?.role === 'Publisher' ||
+        Boolean(
+          targetReport?.assignedPublisherId &&
+            (recipientId === targetReport.assignedPublisherId || currentUser.id === targetReport.assignedPublisherId)
+        ));
+
+    const isInstitutionCaseThread =
+      isCaseConversation &&
+      !isPublisherCaseThread &&
+      (currentUser.role === 'Institution' ||
+        targetUser?.role === 'Institution' ||
+        Boolean(recipientId?.startsWith('INST-')) ||
+        Boolean(
+          targetReport?.institutionId &&
+            (recipientId === targetReport.institutionId || currentUser.id === targetReport.institutionId)
+        ));
+
     let channelId = reportIdOrChannel;
     if (isBroadcastInstitutions) {
       channelId = 'broadcast-institutions';
     } else if (isBroadcastInvestigators) {
       channelId = 'broadcast-all';
+    } else if (isPublisherCaseThread) {
+      channelId = `case-pub-${extra!.reportId}`;
+    } else if (isInstitutionCaseThread) {
+      channelId = `case-inst-${extra!.reportId}`;
     } else if (isCaseConversation) {
       channelId = `case-${extra!.reportId}`;
     } else if (isInvestigatorSendingToAdmin) {
       channelId = `admin-inv-${currentUser.id}`;
     } else if (isInstitutionPortalRole(currentUser.role)) {
       channelId = `admin-inst-${currentUser.id}`;
-    } else if (recipientId?.startsWith('INST-') || (users.find((u) => u.id === recipientId)?.role && isInstitutionPortalRole(users.find((u) => u.id === recipientId)!.role))) {
+    } else if (recipientId?.startsWith('INST-') || (targetUser?.role && isInstitutionPortalRole(targetUser.role))) {
       channelId = `admin-inst-${recipientId}`;
-    } else if (recipientId?.startsWith('INV-') || users.find((u) => u.id === recipientId)?.role === 'ResponsiblePerson') {
+    } else if (recipientId?.startsWith('INV-') || targetUser?.role === 'ResponsiblePerson') {
       channelId = `admin-inv-${recipientId}`;
     }
 
-    const targetUser = recipientId ? users.find((u) => u.id === recipientId) : null;
     const recipientRole = isBroadcast
       ? undefined
-      : (isInvestigatorSendingToAdmin || isInstitutionSendingToAdmin)
+      : isInvestigatorSendingToAdmin || isInstitutionSendingToAdmin
       ? 'Administrator'
-      : targetUser?.role || (recipientId?.startsWith('INST-') ? 'Institution' : recipientId?.startsWith('INV-') ? 'ResponsiblePerson' : undefined);
+      : isPublisherCaseThread && currentUser.role === 'ResponsiblePerson'
+      ? 'Publisher'
+      : isInstitutionCaseThread && currentUser.role === 'ResponsiblePerson'
+      ? 'Institution'
+      : targetUser?.role ||
+        (recipientId?.startsWith('INST-')
+          ? 'Institution'
+          : recipientId?.startsWith('INV-')
+          ? 'ResponsiblePerson'
+          : undefined);
 
     const newMsg: Message = {
       id: 'MSG-' + Math.floor(100 + Math.random() * 900),
@@ -1077,6 +1113,43 @@ function AppContent() {
       };
       setNotifications((prev) => [admNotif, ...prev]);
       saveNotificationApi(admNotif).catch((err) => console.error('Error saving message notification:', err));
+    } else if (isCaseConversation && recipientId) {
+      const caseNotif: NotificationItem = {
+        id: `NOTIF-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`,
+        recipientId,
+        userId: recipientId,
+        title: isPublisherCaseThread
+          ? 'New Publisher Case Message'
+          : isInstitutionCaseThread
+          ? 'New Institution Case Message'
+          : 'New Case Message',
+        message: `${senderDisplayName} (${extra!.reportId}): "${text.substring(0, 50)}${text.length > 50 ? '...' : ''}"`,
+        timestamp: nowStr,
+        read: false,
+        isRead: false,
+        type: 'message',
+        relatedTipId: extra!.reportId,
+      };
+      const oversightNotifs: NotificationItem[] = [caseNotif];
+      // Admin oversight copy for Investigator <-> Institution conversations
+      if (isInstitutionCaseThread && recipientId !== 'ADM-001') {
+        oversightNotifs.push({
+          id: `NOTIF-${Date.now()}-ADM-${Math.floor(100 + Math.random() * 900)}`,
+          recipientId: 'ADM-001',
+          userId: 'ADM-001',
+          title: 'Case Thread Activity (Institution ↔ Investigator)',
+          message: `${senderDisplayName} on ${extra!.reportId}: "${text.substring(0, 45)}${text.length > 45 ? '...' : ''}"`,
+          timestamp: nowStr,
+          read: false,
+          isRead: false,
+          type: 'message',
+          relatedTipId: extra!.reportId,
+        });
+      }
+      setNotifications((prev) => [...oversightNotifs, ...prev]);
+      oversightNotifs.forEach((n) =>
+        saveNotificationApi(n).catch((err) => console.error('Error saving message notification:', err))
+      );
     } else if (recipientId) {
       const directNotif: NotificationItem = {
         id: 'NOTIF-' + Math.floor(100 + Math.random() * 900),
@@ -1100,9 +1173,10 @@ function AppContent() {
         targetRecipientId = targetReport?.citizenId || '';
       }
 
+      const toSave: NotificationItem[] = [];
       if (targetRecipientId && !targetRecipientId.startsWith('GUEST-')) {
-        const msgNotif: NotificationItem = {
-          id: 'NOTIF-' + Math.floor(100 + Math.random() * 900),
+        toSave.push({
+          id: `NOTIF-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`,
           recipientId: targetRecipientId,
           userId: targetRecipientId,
           title: 'New Secure Message',
@@ -1112,9 +1186,31 @@ function AppContent() {
           isRead: false,
           type: 'message',
           relatedTipId: reportIdOrChannel,
-        };
-        setNotifications((prev) => [msgNotif, ...prev]);
-        saveNotificationApi(msgNotif).catch((err) => console.error('Error saving message notification:', err));
+        });
+      }
+      // Admin oversight copy for Citizen <-> Investigator conversations
+      if (
+        (currentUser.role === 'Citizen' || currentUser.role === 'ResponsiblePerson') &&
+        targetRecipientId !== 'ADM-001'
+      ) {
+        toSave.push({
+          id: `NOTIF-${Date.now()}-ADM-${Math.floor(100 + Math.random() * 900)}`,
+          recipientId: 'ADM-001',
+          userId: 'ADM-001',
+          title: 'Case Thread Activity (Citizen ↔ Investigator)',
+          message: `${senderDisplayName} on ${reportIdOrChannel}: "${text.substring(0, 45)}${text.length > 45 ? '...' : ''}"`,
+          timestamp: nowStr,
+          read: false,
+          isRead: false,
+          type: 'message',
+          relatedTipId: reportIdOrChannel,
+        });
+      }
+      if (toSave.length > 0) {
+        setNotifications((prev) => [...toSave, ...prev]);
+        toSave.forEach((n) =>
+          saveNotificationApi(n).catch((err) => console.error('Error saving message notification:', err))
+        );
       }
     }
   };

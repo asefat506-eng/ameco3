@@ -98,8 +98,10 @@ export const AdminMessages: React.FC<AdminMessagesProps> = ({
 
   // Chat Input & Directives
   const [chatInput, setChatInput] = useState<string>('');
+  const [directiveInsert, setDirectiveInsert] = useState<{ text: string; id: number } | null>(null);
   const [messagePriority, setMessagePriority] = useState<'Normal' | 'High' | 'Urgent'>('Normal');
   const [showDossier, setShowDossier] = useState<boolean>(true);
+  const [caseThreadFilter, setCaseThreadFilter] = useState<'all' | 'citizen' | 'institution' | 'publisher'>('all');
 
   // Auto-scroll ref
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -201,6 +203,42 @@ export const AdminMessages: React.FC<AdminMessagesProps> = ({
     ).length;
   }, [reports]);
 
+  const classifyCaseMessage = (m: Message, repId: string): 'citizen' | 'institution' | 'publisher' => {
+    const rep = reports.find((r) => r.id === repId);
+    if (
+      m.channelId === `case-pub-${repId}` ||
+      m.senderRole === 'Publisher' ||
+      m.recipientRole === 'Publisher' ||
+      (rep?.assignedPublisherId && (m.senderId === rep.assignedPublisherId || m.recipientId === rep.assignedPublisherId))
+    ) {
+      return 'publisher';
+    }
+    if (
+      m.channelId === `case-inst-${repId}` ||
+      m.channelId === `case-${repId}` ||
+      m.senderRole === 'Institution' ||
+      m.recipientRole === 'Institution' ||
+      (rep?.institutionId && (m.senderId === rep.institutionId || m.recipientId === rep.institutionId))
+    ) {
+      return 'institution';
+    }
+    return 'citizen';
+  };
+
+  const caseThreadCounts = useMemo(() => {
+    if (!selectedChannelId.startsWith('report-')) {
+      return { all: 0, citizen: 0, institution: 0, publisher: 0 };
+    }
+    const repId = selectedChannelId.replace('report-', '');
+    const repMsgs = messages.filter((m) => m.reportId === repId);
+    return {
+      all: repMsgs.length,
+      citizen: repMsgs.filter((m) => classifyCaseMessage(m, repId) === 'citizen').length,
+      institution: repMsgs.filter((m) => classifyCaseMessage(m, repId) === 'institution').length,
+      publisher: repMsgs.filter((m) => classifyCaseMessage(m, repId) === 'publisher').length,
+    };
+  }, [messages, selectedChannelId, reports]);
+
   // Get messages for current active channel
   const activeMessages = useMemo(() => {
     if (selectedChannelId === 'broadcast-all') {
@@ -228,11 +266,13 @@ export const AdminMessages: React.FC<AdminMessagesProps> = ({
 
     if (selectedChannelId.startsWith('report-')) {
       const repId = selectedChannelId.replace('report-', '');
-      return messages.filter((m) => m.reportId === repId);
+      const repMsgs = messages.filter((m) => m.reportId === repId);
+      if (caseThreadFilter === 'all') return repMsgs;
+      return repMsgs.filter((m) => classifyCaseMessage(m, repId) === caseThreadFilter);
     }
 
     return [];
-  }, [messages, selectedChannelId, currentUser.id]);
+  }, [messages, selectedChannelId, currentUser.id, caseThreadFilter, reports]);
 
   // Get latest message for an investigator
   const getLatestMessage = (invId: string) => {
@@ -284,7 +324,7 @@ export const AdminMessages: React.FC<AdminMessagesProps> = ({
   };
 
   const insertPromptDirective = (directive: string) => {
-    setChatInput((prev) => (prev ? `${prev} ${directive}` : directive));
+    setDirectiveInsert({ text: directive, id: Date.now() });
   };
 
   return (
@@ -965,6 +1005,36 @@ export const AdminMessages: React.FC<AdminMessagesProps> = ({
                 </div>
               )}
 
+              {/* Case Thread Role-Pair Filter Bar (Admin Oversight) */}
+              {selectedCaseReport && (
+                <div className="px-3.5 py-2 bg-slate-100/90 dark:bg-zinc-900 border-b border-slate-200 dark:border-zinc-800 flex items-center gap-1.5 overflow-x-auto text-[11px]">
+                  {(
+                    [
+                      { id: 'all', label: isAm ? 'ሁሉም' : 'All Threads', count: caseThreadCounts.all, activeClass: 'bg-slate-900 text-white border-slate-900 dark:bg-zinc-100 dark:text-slate-900' },
+                      { id: 'citizen', label: isAm ? 'ዜጋ ↔ መርማሪ' : 'Citizen ↔ Investigator', count: caseThreadCounts.citizen, activeClass: 'bg-[#005BAC] text-white border-[#005BAC]' },
+                      { id: 'institution', label: isAm ? 'ተቋም ↔ መርማሪ' : 'Institution ↔ Investigator', count: caseThreadCounts.institution, activeClass: 'bg-indigo-600 text-white border-indigo-600' },
+                      { id: 'publisher', label: isAm ? 'አሳታሚ ↔ መርማሪ' : 'Publisher ↔ Investigator', count: caseThreadCounts.publisher, activeClass: 'bg-emerald-600 text-white border-emerald-600' },
+                    ] as const
+                  ).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setCaseThreadFilter(tab.id)}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border font-bold whitespace-nowrap cursor-pointer transition-colors ${
+                        caseThreadFilter === tab.id
+                          ? tab.activeClass
+                          : 'bg-white dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 border-slate-200 dark:border-zinc-700 hover:bg-slate-50 dark:hover:bg-zinc-700'
+                      }`}
+                    >
+                      <span>{tab.label}</span>
+                      <span className={`px-1.5 rounded-full text-[9px] font-mono ${caseThreadFilter === tab.id ? 'bg-white/20 text-white dark:bg-black/15 dark:text-slate-900' : 'bg-slate-100 dark:bg-zinc-700 text-slate-600 dark:text-zinc-200'}`}>
+                        {tab.count}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+
               {/* Message Stream */}
               <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50/30 dark:bg-zinc-950/40">
                 {activeMessages.length === 0 ? (
@@ -987,6 +1057,7 @@ export const AdminMessages: React.FC<AdminMessagesProps> = ({
                   activeMessages.map((msg) => {
                     const isMe = msg.senderRole === 'Administrator';
                     const isBroadcastMsg = msg.isBroadcast;
+                    const threadKind = selectedCaseReport ? classifyCaseMessage(msg, selectedCaseReport.id) : null;
 
                     return (
                       <div
@@ -1002,6 +1073,23 @@ export const AdminMessages: React.FC<AdminMessagesProps> = ({
                               : 'bg-white dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-slate-900 dark:text-zinc-100 rounded-bl-none'
                           }`}
                         >
+                          {threadKind && !isMe && (
+                            <span
+                              className={`inline-block px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-wide ${
+                                threadKind === 'publisher'
+                                  ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+                                  : threadKind === 'institution'
+                                  ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300'
+                                  : 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300'
+                              }`}
+                            >
+                              {threadKind === 'publisher'
+                                ? isAm ? 'አሳታሚ ↔ መርማሪ' : 'Publisher ↔ Investigator'
+                                : threadKind === 'institution'
+                                ? isAm ? 'ተቋም ↔ መርማሪ' : 'Institution ↔ Investigator'
+                                : isAm ? 'ዜጋ ↔ መርማሪ' : 'Citizen ↔ Investigator'}
+                            </span>
+                          )}
                           {/* Sender Meta */}
                           <div className="flex items-center justify-between space-x-3 text-[10px] opacity-80 border-b border-white/10 dark:border-zinc-700 pb-1 font-mono">
                             <span className="font-bold">
@@ -1057,6 +1145,7 @@ export const AdminMessages: React.FC<AdminMessagesProps> = ({
 
               {/* Chat Composer */}
               <ChatComposer
+                insertRequest={directiveInsert}
                 onSend={(text, attachment) => handleSend(undefined, text, attachment)}
                 placeholder={
                   selectedChannelId === 'broadcast-all'

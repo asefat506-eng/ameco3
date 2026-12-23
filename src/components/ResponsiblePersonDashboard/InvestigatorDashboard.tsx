@@ -24,6 +24,8 @@ import {
   X,
   ShieldCheck,
   Building2,
+  Newspaper,
+  User,
 } from 'lucide-react';
 import { changePasswordApi } from '../../lib/api';
 import { useLanguage } from '../../context/LanguageContext';
@@ -62,6 +64,7 @@ export const InvestigatorDashboard: React.FC<InvestigatorDashboardProps> = ({
 
   const [findingsInput, setFindingsInput] = useState('');
   const [chatInput, setChatInput] = useState('');
+  const [activeChatTab, setActiveChatTab] = useState<'citizen' | 'institution' | 'publisher'>('citizen');
   const citizenChatRef = useRef<HTMLDivElement>(null);
 
   // Password Change Modal State
@@ -140,34 +143,63 @@ export const InvestigatorDashboard: React.FC<InvestigatorDashboardProps> = ({
 
   const activeReport = reports.find((r) => r.id === selectedReportId) || assignedReports[0];
 
+  const isPublisherCaseMessage = (m: Message) => {
+    if (!activeReport || m.reportId !== activeReport.id) return false;
+    if (m.channelId?.startsWith('admin-') || m.isBroadcast) return false;
+    if (m.channelId === `case-pub-${activeReport.id}`) return true;
+    if (m.channelId === `case-inst-${activeReport.id}`) return false;
+    return (
+      m.senderRole === 'Publisher' ||
+      m.recipientRole === 'Publisher' ||
+      (Boolean(activeReport.assignedPublisherId) &&
+        (m.recipientId === activeReport.assignedPublisherId || m.senderId === activeReport.assignedPublisherId))
+    );
+  };
+
   const isInstitutionCaseMessage = (m: Message) => {
     if (!activeReport || m.reportId !== activeReport.id) return false;
+    if (m.channelId?.startsWith('admin-') || m.isBroadcast) return false;
+    if (isPublisherCaseMessage(m)) return false;
+    if (m.channelId === `case-inst-${activeReport.id}`) return true;
     return (
       m.channelId === `case-${activeReport.id}` ||
       m.senderRole === 'Institution' ||
       m.recipientRole === 'Institution' ||
-      m.senderRole === 'Publisher' ||
-      m.recipientRole === 'Publisher' ||
       (Boolean(activeReport.institutionId) &&
-        (m.recipientId === activeReport.institutionId || m.senderId === activeReport.institutionId)) ||
-      (Boolean(activeReport.assignedPublisherId) &&
-        (m.recipientId === activeReport.assignedPublisherId || m.senderId === activeReport.assignedPublisherId))
+        (m.recipientId === activeReport.institutionId || m.senderId === activeReport.institutionId))
     );
   };
 
   const activeMessages = messages.filter(
     (m) =>
       m.reportId === activeReport?.id &&
-      !isInstitutionCaseMessage(m) &&
-      !m.channelId?.startsWith('admin-')
+      !m.channelId?.startsWith('admin-') &&
+      !m.isBroadcast &&
+      !isPublisherCaseMessage(m) &&
+      !isInstitutionCaseMessage(m)
   );
 
   const institutionMessages = messages.filter((m) => isInstitutionCaseMessage(m));
+  const publisherMessages = messages.filter((m) => isPublisherCaseMessage(m));
+
+  const isAssignedLead = activeReport?.assignedTo?.responsiblePersonId === currentUser.id;
+  const hasInstitutionTab = Boolean(activeReport?.institutionId && isAssignedLead);
+  const hasPublisherTab = Boolean(
+    (activeReport?.assignedPublisherId && isAssignedLead) || publisherMessages.length > 0
+  );
+
+  const effectiveChatTab: 'citizen' | 'institution' | 'publisher' =
+    activeChatTab === 'publisher' && hasPublisherTab
+      ? 'publisher'
+      : activeChatTab === 'institution' && hasInstitutionTab
+      ? 'institution'
+      : 'citizen';
 
   const handleStatusChange = (status: ReportStatus) => {
     if (!activeReport) return;
     onUpdateStatus(activeReport.id, status, findingsInput);
     if (status === 'Waiting for Citizen Response') {
+      setActiveChatTab('citizen');
       window.setTimeout(() => citizenChatRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 0);
     }
   };
@@ -500,128 +532,274 @@ export const InvestigatorDashboard: React.FC<InvestigatorDashboardProps> = ({
                 </div>
               </div>
 
-              {/* Secure Chat Thread with Citizen (FR-11) */}
-              <div ref={citizenChatRef} className="bg-white dark:bg-slate-900 rounded-2xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
-                <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
-                  <div className="flex items-center space-x-2">
-                    <MessageSquare className="w-5 h-5 text-[#005BAC] dark:text-blue-400" />
-                    <h3 className="font-bold text-sm text-slate-900 dark:text-slate-100">
-                      {language === 'am'
-                        ? `ከተጠቃሚው ጋር የተመሰጠረ የቀጥታ ውይይት (${activeReport.citizenId})`
-                        : `Encrypted Messaging Thread with Citizen (${activeReport.citizenId})`}
-                    </h3>
-                  </div>
-                  <span className="text-[10px] font-mono bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-2 py-0.5 rounded">
-                    {language === 'am' ? 'ማንነት የተጠበቀ' : 'Identity Masked'}
-                  </span>
-                </div>
+              {/* Private Role-Separated Case Communications */}
+              <div
+                ref={citizenChatRef}
+                className="bg-white dark:bg-slate-900 rounded-2xl p-5 sm:p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4"
+              >
+                {/* Clickable Role Channel Tabs */}
+                <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
+                  <button
+                    type="button"
+                    onClick={() => setActiveChatTab('citizen')}
+                    className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
+                      effectiveChatTab === 'citizen'
+                        ? 'bg-[#005BAC] text-white border-[#005BAC] shadow-sm'
+                        : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
+                    }`}
+                  >
+                    <User className="w-3.5 h-3.5 shrink-0" />
+                    <span>{isAm ? 'ዜጋ' : 'Citizen'}</span>
+                    <span
+                      className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono ${
+                        effectiveChatTab === 'citizen'
+                          ? 'bg-white/20 text-white'
+                          : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200'
+                      }`}
+                    >
+                      {activeMessages.length}
+                    </span>
+                  </button>
 
-                {/* Messages List */}
-                <div className="space-y-3 max-h-64 overflow-y-auto p-2 bg-slate-50 dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-700">
-                  {activeMessages.length === 0 ? (
-                    <div className="text-center py-6 text-xs text-slate-400">
-                      No messages exchanged yet for this case.
-                    </div>
-                  ) : (
-                    activeMessages.map((m) => {
-                      const isMe = m.senderRole === 'ResponsiblePerson';
-                      return (
-                        <div key={m.id} className={`flex flex-col ${isMe ? 'items-end' : 'items-start'}`}>
-                          <div
-                            className={`max-w-[85%] p-3 rounded-2xl text-xs space-y-1 ${
-                              isMe ? 'bg-slate-800 text-white rounded-br-none' : 'bg-white border border-slate-200 text-slate-800 rounded-bl-none shadow-xs'
-                            }`}
-                          >
-                            <div className="text-[10px] opacity-80 font-bold flex items-center justify-between space-x-2">
-                              <span>{m.senderDisplayName}</span>
-                              <span className="font-mono">{m.timestamp}</span>
-                            </div>
-                            {m.text && <p className="leading-relaxed">{m.text}</p>}
-                            <MessageAttachment attachment={m.attachment} />
-                          </div>
-                        </div>
-                      );
-                    })
+                  {hasInstitutionTab && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveChatTab('institution')}
+                      className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
+                        effectiveChatTab === 'institution'
+                          ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+                          : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
+                      }`}
+                    >
+                      <Building2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>{isAm ? 'ተቋም' : 'Institution'}</span>
+                      <span
+                        className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono ${
+                          effectiveChatTab === 'institution'
+                            ? 'bg-white/20 text-white'
+                            : 'bg-indigo-100 dark:bg-indigo-950 text-indigo-800 dark:text-indigo-300'
+                        }`}
+                      >
+                        {institutionMessages.length}
+                      </span>
+                    </button>
+                  )}
+
+                  {hasPublisherTab && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveChatTab('publisher')}
+                      className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
+                        effectiveChatTab === 'publisher'
+                          ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                          : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
+                      }`}
+                    >
+                      <Newspaper className="w-3.5 h-3.5 shrink-0" />
+                      <span>{isAm ? 'አሳታሚ' : 'Publisher'}</span>
+                      <span
+                        className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono ${
+                          effectiveChatTab === 'publisher'
+                            ? 'bg-white/20 text-white'
+                            : 'bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300'
+                        }`}
+                      >
+                        {publisherMessages.length}
+                      </span>
+                    </button>
                   )}
                 </div>
 
-                {/* Send Chat */}
-                <ChatComposer
-                  onSend={(text, attachment) => onSendMessage(activeReport.id, text, attachment)}
-                  placeholder="Send question or update to Citizen..."
-                  className="border-t border-slate-200 p-3"
-                />
-              </div>
-
-              {activeReport.institutionId && activeReport.assignedTo?.responsiblePersonId === currentUser.id && (
-                <div className="bg-white dark:bg-slate-900 rounded-2xl p-6 border border-indigo-200 dark:border-indigo-900/70 shadow-sm space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
-                    <div className="flex items-center space-x-2 min-w-0">
-                      <Building2 className="w-5 h-5 text-indigo-500 shrink-0" />
-                      <h3 className="font-bold text-sm text-slate-900 dark:text-slate-100 truncate">
-                        {isAm ? 'ከተቋሙ ጋር የጉዳይ ውይይት' : 'Case Communication with Institution'}
-                      </h3>
-                    </div>
-                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/70 px-2.5 py-1 rounded-lg">
-                      <Building2 className="w-3.5 h-3.5 shrink-0" />
-                      <span>
-                        {isAm ? 'የተመደበ ተቋም፡ ' : 'Assigned: '}
-                        {activeReport.institutionName || activeReport.institutionId}
-                      </span>
-                    </span>
-                  </div>
-
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    {isAm
-                      ? 'የሂደት ዝማኔዎችን እና ፋይሎችን ለዚህ ጉዳይ ከተመደበው ተቋም ጋር በቀጥታ ይለዋወጡ።'
-                      : 'Exchange progress updates and files directly with the institution assigned to this case.'}
-                  </p>
-
-                  {/* Institution Messages & Files Box */}
-                  <div className="space-y-3 max-h-64 overflow-y-auto p-3 bg-indigo-50/40 dark:bg-indigo-950/20 rounded-xl border border-indigo-200/80 dark:border-indigo-900/60">
-                    {institutionMessages.length === 0 ? (
-                      <div className="text-center py-6 text-xs text-slate-400 dark:text-slate-500">
-                        {isAm
-                          ? 'እስካሁን ከተቋሙ ጋር የተለዋወጡ መልዕክቶች ወይም ፋይሎች የሉም።'
-                          : 'No messages or files exchanged with the institution yet for this case.'}
+                {/* Active Channel View */}
+                {effectiveChatTab === 'citizen' && (
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center space-x-2 min-w-0">
+                        <MessageSquare className="w-4 h-4 text-[#005BAC] dark:text-blue-400 shrink-0" />
+                        <h3 className="font-bold text-sm text-slate-900 dark:text-slate-100 truncate">
+                          {isAm
+                            ? `ከዜጋው ጋር የግል ውይይት (${activeReport.citizenId})`
+                            : `Private Chat with Citizen (${activeReport.citizenId})`}
+                        </h3>
                       </div>
-                    ) : (
-                      institutionMessages.map((m) => {
-                        const isMe = m.senderRole === 'ResponsiblePerson' || m.senderId === currentUser.id;
-                        return (
-                          <div key={m.id} className={`flex flex-col ${isMe ? 'items-end' : 'items-start'}`}>
-                            <div
-                              className={`max-w-[85%] p-3 rounded-2xl text-xs space-y-1 ${
-                                isMe
-                                  ? 'bg-indigo-600 text-white rounded-br-none shadow-xs'
-                                  : 'bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800 text-slate-800 dark:text-slate-100 rounded-bl-none shadow-xs'
-                              }`}
-                            >
-                              <div className="text-[10px] opacity-85 font-bold flex items-center justify-between space-x-3">
-                                <span>
-                                  {isMe
-                                    ? isAm ? 'እርስዎ (መርማሪ)' : 'You (Investigator)'
-                                    : m.senderDisplayName || activeReport.institutionName || (isAm ? 'ተቋም' : 'Institution')}
-                                </span>
-                                <span className="font-mono whitespace-nowrap">{m.timestamp}</span>
-                              </div>
-                              {m.text && <p className="leading-relaxed whitespace-pre-wrap">{m.text}</p>}
-                              <MessageAttachment attachment={m.attachment} />
-                            </div>
-                          </div>
-                        );
-                      })
-                    )}
-                  </div>
+                      <span className="text-[10px] font-mono bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-2 py-0.5 rounded shrink-0">
+                        {isAm ? 'ማንነት የተጠበቀ' : 'Identity Masked'}
+                      </span>
+                    </div>
 
-                  <ChatComposer
-                    onSend={(text, attachment) => onSendCaseMessage?.(activeReport.id, text, activeReport.institutionId!, attachment)}
-                    placeholder={isAm ? 'ለተቋሙ የጉዳይ ዝማኔ ወይም ፋይል ይላኩ...' : 'Send a case update to the institution...'}
-                    sendLabel={isAm ? 'ለተቋሙ ላክ' : 'Send to Institution'}
-                    className="border-t border-slate-200 dark:border-slate-800 pt-3"
-                  />
-                </div>
-              )}
+                    <div className="space-y-3 max-h-64 overflow-y-auto p-3 bg-slate-50 dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-700">
+                      {activeMessages.length === 0 ? (
+                        <div className="text-center py-6 text-xs text-slate-400">
+                          {isAm ? 'እስካሁን ከዜጋው ጋር ምንም መልዕክት የለም።' : 'No messages exchanged with the citizen yet.'}
+                        </div>
+                      ) : (
+                        activeMessages.map((m) => {
+                          const isMe = m.senderRole === 'ResponsiblePerson';
+                          return (
+                            <div key={m.id} className={`flex flex-col ${isMe ? 'items-end' : 'items-start'}`}>
+                              <div
+                                className={`max-w-[85%] p-3 rounded-2xl text-xs space-y-1 ${
+                                  isMe
+                                    ? 'bg-slate-800 text-white rounded-br-none'
+                                    : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 rounded-bl-none shadow-xs'
+                                }`}
+                              >
+                                <div className="text-[10px] opacity-80 font-bold flex items-center justify-between space-x-2">
+                                  <span>{m.senderDisplayName}</span>
+                                  <span className="font-mono whitespace-nowrap">{m.timestamp}</span>
+                                </div>
+                                {m.text && <p className="leading-relaxed whitespace-pre-wrap">{m.text}</p>}
+                                <MessageAttachment attachment={m.attachment} />
+                              </div>
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+
+                    <ChatComposer
+                      onSend={(text, attachment) => onSendMessage(activeReport.id, text, attachment)}
+                      placeholder={isAm ? 'ለዜጋው ጥያቄ ወይም ዝማኔ ይላኩ...' : 'Send question or update to Citizen...'}
+                      sendLabel={isAm ? 'ለዜጋው ላክ' : 'Send to Citizen'}
+                      className="border-t border-slate-200 dark:border-slate-800 pt-3"
+                    />
+                  </div>
+                )}
+
+                {effectiveChatTab === 'institution' && hasInstitutionTab && (
+                  <div className="space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center space-x-2 min-w-0">
+                        <Building2 className="w-4 h-4 text-indigo-500 shrink-0" />
+                        <h3 className="font-bold text-sm text-slate-900 dark:text-slate-100 truncate">
+                          {isAm ? 'ከተቋሙ ጋር የግል ውይይት' : 'Private Chat with Institution'}
+                        </h3>
+                      </div>
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-bold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/70 px-2.5 py-0.5 rounded-lg">
+                        <Building2 className="w-3 h-3 shrink-0" />
+                        <span>{activeReport.institutionName || activeReport.institutionId}</span>
+                      </span>
+                    </div>
+
+                    <div className="space-y-3 max-h-64 overflow-y-auto p-3 bg-indigo-50/40 dark:bg-indigo-950/20 rounded-xl border border-indigo-200/80 dark:border-indigo-900/60">
+                      {institutionMessages.length === 0 ? (
+                        <div className="text-center py-6 text-xs text-slate-400 dark:text-slate-500">
+                          {isAm
+                            ? 'እስካሁን ከተቋሙ ጋር የተለዋወጡ መልዕክቶች የሉም።'
+                            : 'No messages exchanged with the institution yet.'}
+                        </div>
+                      ) : (
+                        institutionMessages.map((m) => {
+                          const isMe = m.senderRole === 'ResponsiblePerson' || m.senderId === currentUser.id;
+                          return (
+                            <div key={m.id} className={`flex flex-col ${isMe ? 'items-end' : 'items-start'}`}>
+                              <div
+                                className={`max-w-[85%] p-3 rounded-2xl text-xs space-y-1 ${
+                                  isMe
+                                    ? 'bg-indigo-600 text-white rounded-br-none shadow-xs'
+                                    : 'bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800 text-slate-800 dark:text-slate-100 rounded-bl-none shadow-xs'
+                                }`}
+                              >
+                                <div className="text-[10px] opacity-85 font-bold flex items-center justify-between space-x-3">
+                                  <span>
+                                    {isMe
+                                      ? isAm ? 'እርስዎ (መርማሪ)' : 'You (Investigator)'
+                                      : m.senderDisplayName || activeReport.institutionName || (isAm ? 'ተቋም' : 'Institution')}
+                                  </span>
+                                  <span className="font-mono whitespace-nowrap">{m.timestamp}</span>
+                                </div>
+                                {m.text && <p className="leading-relaxed whitespace-pre-wrap">{m.text}</p>}
+                                <MessageAttachment attachment={m.attachment} />
+                              </div>
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+
+                    <ChatComposer
+                      onSend={(text, attachment) =>
+                        onSendCaseMessage?.(activeReport.id, text, activeReport.institutionId!, attachment)
+                      }
+                      placeholder={isAm ? 'ለተቋሙ የጉዳይ ዝማኔ ወይም ፋይል ይላኩ...' : 'Send a case update to the institution...'}
+                      sendLabel={isAm ? 'ለተቋሙ ላክ' : 'Send to Institution'}
+                      className="border-t border-slate-200 dark:border-slate-800 pt-3"
+                    />
+                  </div>
+                )}
+
+                {effectiveChatTab === 'publisher' && hasPublisherTab && (
+                  <div className="space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center space-x-2 min-w-0">
+                        <Newspaper className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                        <h3 className="font-bold text-sm text-slate-900 dark:text-slate-100 truncate">
+                          {isAm ? 'ከአሳታሚው ጋር የግል ውይይት' : 'Private Chat with Publisher'}
+                        </h3>
+                      </div>
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/70 px-2.5 py-0.5 rounded-lg">
+                        <Newspaper className="w-3 h-3 shrink-0" />
+                        <span>
+                          {activeReport.assignedPublisherId || (isAm ? 'የአሳታሚ ዴስክ' : 'Editorial Desk')}
+                        </span>
+                      </span>
+                    </div>
+
+                    <div className="space-y-3 max-h-64 overflow-y-auto p-3 bg-emerald-50/40 dark:bg-emerald-950/20 rounded-xl border border-emerald-200/80 dark:border-emerald-900/60">
+                      {publisherMessages.length === 0 ? (
+                        <div className="text-center py-6 text-xs text-slate-400 dark:text-slate-500">
+                          {isAm
+                            ? 'እስካሁን ከአሳታሚው ጋር የተለዋወጡ መልዕክቶች የሉም።'
+                            : 'No messages exchanged with the publisher yet.'}
+                        </div>
+                      ) : (
+                        publisherMessages.map((m) => {
+                          const isMe = m.senderRole === 'ResponsiblePerson' || m.senderId === currentUser.id;
+                          return (
+                            <div key={m.id} className={`flex flex-col ${isMe ? 'items-end' : 'items-start'}`}>
+                              <div
+                                className={`max-w-[85%] p-3 rounded-2xl text-xs space-y-1 ${
+                                  isMe
+                                    ? 'bg-emerald-600 text-white rounded-br-none shadow-xs'
+                                    : 'bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-800 text-slate-800 dark:text-slate-100 rounded-bl-none shadow-xs'
+                                }`}
+                              >
+                                <div className="text-[10px] opacity-85 font-bold flex items-center justify-between space-x-3">
+                                  <span>
+                                    {isMe
+                                      ? isAm ? 'እርስዎ (መርማሪ)' : 'You (Investigator)'
+                                      : m.senderDisplayName || (isAm ? 'አሳታሚ' : 'Publisher')}
+                                  </span>
+                                  <span className="font-mono whitespace-nowrap">{m.timestamp}</span>
+                                </div>
+                                {m.text && <p className="leading-relaxed whitespace-pre-wrap">{m.text}</p>}
+                                <MessageAttachment attachment={m.attachment} />
+                              </div>
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+
+                    {(() => {
+                      const pubRecipientId =
+                        activeReport.assignedPublisherId ||
+                        publisherMessages.find((m) => m.senderRole === 'Publisher')?.senderId;
+                      if (!pubRecipientId) return null;
+                      return (
+                        <ChatComposer
+                          onSend={(text, attachment) =>
+                            onSendCaseMessage?.(activeReport.id, text, pubRecipientId, attachment)
+                          }
+                          placeholder={isAm ? 'ለአሳታሚው ተጨማሪ ማብራሪያ ወይም ፋይል ይላኩ...' : 'Send clarification or file to the publisher...'}
+                          sendLabel={isAm ? 'ለአሳታሚው ላክ' : 'Send to Publisher'}
+                          className="border-t border-slate-200 dark:border-slate-800 pt-3"
+                        />
+                      );
+                    })()}
+                  </div>
+                )}
+              </div>
             </div>
           )}
         </div>

@@ -930,7 +930,43 @@ export const InstitutionDashboard: React.FC<InstitutionDashboardProps> = ({
 
               <div className="space-y-3">
                 {institutionCases.map((caseItem) => {
-                  const caseMessages = messages.filter((message) => message.reportId === caseItem.id);
+                  const caseMessages = messages.filter((message) => {
+                    if (message.reportId !== caseItem.id) return false;
+                    if (message.channelId?.startsWith('admin-') || message.isBroadcast) return false;
+                    if (isPublisher) {
+                      if (message.channelId === `case-inst-${caseItem.id}`) return false;
+                      if (message.senderRole === 'Citizen' || message.recipientRole === 'Citizen') return false;
+                      if (message.senderRole === 'Institution' || message.recipientRole === 'Institution') return false;
+                      const isPubChannel = message.channelId === `case-pub-${caseItem.id}`;
+                      const isPubLegacy =
+                        message.senderRole === 'Publisher' || message.recipientRole === 'Publisher';
+                      if (!isPubChannel && !isPubLegacy) return false;
+                      return (
+                        message.senderId === currentUser.id ||
+                        message.recipientId === currentUser.id
+                      );
+                    }
+                    // Institution view: strictly Institution <-> Investigator only
+                    if (message.channelId === `case-pub-${caseItem.id}`) return false;
+                    if (message.senderRole === 'Citizen' || message.recipientRole === 'Citizen') return false;
+                    if (message.senderRole === 'Publisher' || message.recipientRole === 'Publisher') return false;
+                    if (
+                      caseItem.assignedPublisherId &&
+                      (message.senderId === caseItem.assignedPublisherId ||
+                        message.recipientId === caseItem.assignedPublisherId)
+                    ) {
+                      return false;
+                    }
+                    const isInstChannel =
+                      message.channelId === `case-inst-${caseItem.id}` ||
+                      message.channelId === `case-${caseItem.id}`;
+                    const isInstRole =
+                      message.senderRole === 'Institution' ||
+                      message.recipientRole === 'Institution' ||
+                      message.senderId === currentUser.id ||
+                      message.recipientId === currentUser.id;
+                    return isInstChannel || isInstRole;
+                  });
                   const displayStatus = isAm
                     ? caseItem.status === 'Investigation Completed'
                       ? 'ምርመራው ተጠናቋል'
@@ -1045,13 +1081,36 @@ export const InstitutionDashboard: React.FC<InstitutionDashboardProps> = ({
 
                       {caseItem.assignedTo?.responsiblePersonId && (
                         <>
+                          <div className="flex items-center justify-between gap-2 pt-1">
+                            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-700 dark:text-zinc-200">
+                              <MessageSquare className={`w-3.5 h-3.5 ${isPublisher ? 'text-emerald-600 dark:text-emerald-400' : 'text-indigo-500'}`} />
+                              <span>
+                                {isPublisher
+                                  ? isAm
+                                    ? `ከመርማሪ ${caseItem.assignedTo.responsiblePersonName} ጋር የግል ውይይት`
+                                    : `Private Chat with Investigator (${caseItem.assignedTo.responsiblePersonName})`
+                                  : isAm
+                                    ? `ከመርማሪ ${caseItem.assignedTo.responsiblePersonName} ጋር የግል ውይይት`
+                                    : `Private Chat with Investigator (${caseItem.assignedTo.responsiblePersonName})`}
+                              </span>
+                            </span>
+                            <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-slate-200/70 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300">
+                              {isPublisher
+                                ? isAm ? 'አሳታሚ ↔ መርማሪ ብቻ' : 'Publisher ↔ Investigator only'
+                                : isAm ? 'ተቋም ↔ መርማሪ ብቻ' : 'Institution ↔ Investigator only'}
+                            </span>
+                          </div>
                           <div className="max-h-40 overflow-y-auto space-y-2 rounded-lg bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 p-3">
                             {caseMessages.length === 0 ? (
-                              <p className="text-xs text-slate-400 text-center py-2">{isAm ? 'እስካሁን ምንም የጉዳይ መልዕክቶች የሉም።' : 'No case messages yet.'}</p>
+                              <p className="text-xs text-slate-400 text-center py-2">
+                                {isPublisher
+                                  ? isAm ? 'ተጨማሪ መረጃ ለመጠየቅ ለመርማሪው መልዕክት ይላኩ።' : 'No messages yet. Message the investigator if you need more information.'
+                                  : isAm ? 'እስካሁን ምንም የጉዳይ መልዕክቶች የሉም።' : 'No case messages yet.'}
+                              </p>
                             ) : (
                               caseMessages.map((message) => (
                                 <div key={message.id} className={`flex flex-col ${message.senderId === currentUser.id ? 'items-end' : 'items-start'}`}>
-                                  <div className={`max-w-[85%] rounded-xl px-3 py-2 text-xs ${message.senderId === currentUser.id ? 'bg-[#005BAC] text-white' : 'bg-slate-100 dark:bg-zinc-800 text-slate-800 dark:text-zinc-100'}`}>
+                                  <div className={`max-w-[85%] rounded-xl px-3 py-2 text-xs ${message.senderId === currentUser.id ? (isPublisher ? 'bg-emerald-600 text-white' : 'bg-indigo-600 text-white') : 'bg-slate-100 dark:bg-zinc-800 text-slate-800 dark:text-zinc-100'}`}>
                                     <div className="text-[10px] opacity-75 mb-1">{message.senderDisplayName} · {message.timestamp}</div>
                                     <p className="whitespace-pre-wrap">{message.text}</p>
                                     <MessageAttachment attachment={message.attachment} />
@@ -1062,8 +1121,16 @@ export const InstitutionDashboard: React.FC<InstitutionDashboardProps> = ({
                           </div>
                           <ChatComposer
                             onSend={(text, attachment) => onSendCaseMessage?.(caseItem.id, text, caseItem.assignedTo!.responsiblePersonId, attachment)}
-                            placeholder={isAm ? `ስለዚህ ጉዳይ ለ${caseItem.assignedTo.responsiblePersonName} መልዕክት ይጻፉ...` : `Message ${caseItem.assignedTo.responsiblePersonName} about this case...`}
-                            sendLabel={isAm ? 'ለመረጃ መርማሪው ላክ' : 'Send to Investigator'}
+                            placeholder={
+                              isPublisher
+                                ? isAm
+                                  ? `ተጨማሪ መረጃ ወይም ማብራሪያ ለ${caseItem.assignedTo.responsiblePersonName} ይጠይቁ...`
+                                  : `Ask ${caseItem.assignedTo.responsiblePersonName} for more info or clarification...`
+                                : isAm
+                                  ? `ስለዚህ ጉዳይ ለ${caseItem.assignedTo.responsiblePersonName} መልዕክት ይጻፉ...`
+                                  : `Message ${caseItem.assignedTo.responsiblePersonName} about this case...`
+                            }
+                            sendLabel={isAm ? 'ለመርማሪው ላክ' : 'Send to Investigator'}
                             className="border-t border-slate-200 dark:border-zinc-800 pt-2"
                           />
                         </>

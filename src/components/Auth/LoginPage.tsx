@@ -34,7 +34,7 @@ import {
   UserPlus,
   CheckCircle2,
   AlertCircle,
-  Globe,
+  Languages,
   Sun,
   Moon,
   Sparkles,
@@ -607,7 +607,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
           className="px-3.5 py-2 rounded-xl bg-white dark:bg-zinc-900 hover:bg-slate-200 dark:hover:bg-zinc-800 border border-slate-300 dark:border-zinc-800 text-slate-800 dark:text-zinc-300 hover:text-slate-900 dark:hover:text-white transition-all flex items-center space-x-2 text-xs font-bold focus:outline-none shadow-md cursor-pointer"
           title={isAm ? 'Switch to English' : 'ወደ አማርኛ ቀይር'}
         >
-          <Globe className="w-4 h-4 text-[#005BAC] dark:text-blue-400" />
+          <Languages className="w-4 h-4 text-[#005BAC] dark:text-blue-400" />
           <span>{isAm ? 'English' : 'አማርኛ'}</span>
         </button>
 
@@ -657,8 +657,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({
           </div>
 
           {/* Footer Security Tag */}
-          <div className="relative z-10 border-t border-slate-200 dark:border-zinc-800 pt-6 mt-8 flex items-center justify-between text-[10px] font-mono text-slate-500 dark:text-zinc-400">
+          <div className="relative z-10 border-t border-slate-200 dark:border-zinc-800 pt-6 mt-8 flex items-center justify-between gap-2 text-[10px] font-mono text-slate-500 dark:text-zinc-400">
             <span>AMECO Security Guard</span>
+            <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400">
+              <Lock className="w-3 h-3 shrink-0" />
+              <span>{isAm ? 'TLS 256-Bit የተመሰጠረ መግቢያ' : 'TLS 256-Bit Encrypted Access'}</span>
+            </span>
           </div>
         </div>
 
