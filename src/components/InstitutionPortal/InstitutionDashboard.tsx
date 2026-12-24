@@ -1035,27 +1035,44 @@ export const InstitutionDashboard: React.FC<InstitutionDashboardProps> = ({
                                   <span><strong>{isAm ? 'ዞን' : 'Zone'}:</strong> {caseItem.zone || (isAm ? 'አልተገለጸም' : 'Not provided')}</span>
                                   <span><strong>{isAm ? 'ወረዳ' : 'Woreda'}:</strong> {caseItem.woreda || (isAm ? 'አልተገለጸም' : 'Not provided')}</span>
                                   <span><strong>{isAm ? 'ልዩ ቦታ' : 'Specific Place'}:</strong> {caseItem.specificLocation || (isAm ? 'አልተገለጸም' : 'Not provided')}</span>
-                                  {caseItem.gpsCoordinates ? (
-                                    <span className="sm:col-span-2 flex flex-wrap items-center gap-2 pt-0.5">
-                                      <strong>GPS:</strong>
-                                      <span className="font-mono text-emerald-700 dark:text-emerald-400">
-                                        {caseItem.gpsCoordinates.lat}, {caseItem.gpsCoordinates.lng}
-                                      </span>
+                                  <span className="sm:col-span-2 flex flex-wrap items-center gap-2 pt-0.5">
+                                    {[caseItem.specificLocation, caseItem.woreda, caseItem.zone, caseItem.region].some(Boolean) && (
                                       <a
-                                        href={`https://www.google.com/maps?q=${caseItem.gpsCoordinates.lat},${caseItem.gpsCoordinates.lng}`}
+                                        href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+                                          [caseItem.specificLocation, caseItem.woreda, caseItem.zone, caseItem.region, 'Ethiopia']
+                                            .filter(Boolean)
+                                            .join(', ')
+                                        )}`}
                                         target="_blank"
                                         rel="noopener noreferrer"
-                                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#005BAC] hover:bg-blue-700 text-white text-[10px] font-bold transition-colors"
+                                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold transition-colors"
                                       >
                                         <MapPin className="w-3 h-3" />
-                                        <span>{isAm ? 'Google Maps ላይ ክፈት' : 'Open in Google Maps'}</span>
+                                        <span>{isAm ? 'የክስተቱን ቦታ ካርታ ላይ ክፈት' : 'Incident Location on Map'}</span>
                                       </a>
-                                    </span>
-                                  ) : (
-                                    <span className="sm:col-span-2 text-slate-500 dark:text-slate-400">
-                                      <strong>GPS:</strong> {isAm ? 'አልተጋራም' : 'Not shared'}
-                                    </span>
-                                  )}
+                                    )}
+                                    {caseItem.gpsCoordinates ? (
+                                      <>
+                                        <strong className="ml-1">{isAm ? 'የላኪው GPS:' : 'Sender GPS:'}</strong>
+                                        <span className="font-mono text-emerald-700 dark:text-emerald-400">
+                                          {caseItem.gpsCoordinates.lat}, {caseItem.gpsCoordinates.lng}
+                                        </span>
+                                        <a
+                                          href={`https://www.google.com/maps?q=${caseItem.gpsCoordinates.lat},${caseItem.gpsCoordinates.lng}`}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#005BAC] hover:bg-blue-700 text-white text-[10px] font-bold transition-colors"
+                                        >
+                                          <MapPin className="w-3 h-3" />
+                                          <span>{isAm ? 'GPS ካርታ' : 'GPS Map'}</span>
+                                        </a>
+                                      </>
+                                    ) : (
+                                      <span className="text-slate-500 dark:text-slate-400">
+                                        <strong>{isAm ? 'የላኪው GPS:' : 'Sender GPS:'}</strong> {isAm ? 'አልተጋራም' : 'Not shared'}
+                                      </span>
+                                    )}
+                                  </span>
                                 </div>
                               </div>
                             </div>

@@ -376,22 +376,39 @@ export const InvestigatorDashboard: React.FC<InvestigatorDashboardProps> = ({
                       </strong>
                     </span>
                   </div>
-                  {activeReport.gpsCoordinates ? (
-                    <a
-                      href={`https://www.google.com/maps?q=${activeReport.gpsCoordinates.lat},${activeReport.gpsCoordinates.lng}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#005BAC] hover:bg-blue-700 text-white text-[11px] font-bold transition-colors"
-                    >
-                      <MapPin className="w-3 h-3" />
-                      <span className="font-mono">{activeReport.gpsCoordinates.lat}, {activeReport.gpsCoordinates.lng}</span>
-                      <span>• {isAm ? 'ካርታ ክፈት' : 'Open Map'}</span>
-                    </a>
-                  ) : (
-                    <span className="text-[10px] text-slate-400 dark:text-slate-500 font-mono">
-                      {isAm ? 'GPS: አልተጋራም' : 'GPS: Not shared'}
-                    </span>
-                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    {[activeReport.specificLocation, activeReport.woreda, activeReport.zone, activeReport.region].some(Boolean) && (
+                      <a
+                        href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+                          [activeReport.specificLocation, activeReport.woreda, activeReport.zone, activeReport.region, 'Ethiopia']
+                            .filter(Boolean)
+                            .join(', ')
+                        )}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition-colors"
+                      >
+                        <MapPin className="w-3 h-3" />
+                        <span>{isAm ? 'የክስተቱን ቦታ ካርታ ላይ ክፈት' : 'Incident Location on Map'}</span>
+                      </a>
+                    )}
+                    {activeReport.gpsCoordinates ? (
+                      <a
+                        href={`https://www.google.com/maps?q=${activeReport.gpsCoordinates.lat},${activeReport.gpsCoordinates.lng}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#005BAC] hover:bg-blue-700 text-white text-[11px] font-bold transition-colors"
+                      >
+                        <MapPin className="w-3 h-3" />
+                        <span>{isAm ? 'የላኪው GPS:' : 'Sender GPS:'}</span>
+                        <span className="font-mono">{activeReport.gpsCoordinates.lat}, {activeReport.gpsCoordinates.lng}</span>
+                      </a>
+                    ) : (
+                      <span className="text-[10px] text-slate-400 dark:text-slate-500 font-mono">
+                        {isAm ? 'የላኪው GPS: አልተጋራም' : 'Sender GPS: Not shared'}
+                      </span>
+                    )}
+                  </div>
                 </div>
 
                 {/* Admin Assignment Directive / Instructions */}

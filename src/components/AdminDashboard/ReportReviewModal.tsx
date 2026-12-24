@@ -321,6 +321,84 @@ export const ReportReviewModal: React.FC<ReportReviewModalProps> = ({
             <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100 leading-snug">{report.title}</h1>
           </div>
 
+          {/* Always-Visible Reported Incident Location & Optional Sender GPS (Citizen & Guest) */}
+          <div className="bg-slate-50 dark:bg-slate-800/80 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center space-x-2">
+                <div className="p-1.5 rounded-lg bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300">
+                  <MapPin className="w-4 h-4" />
+                </div>
+                <h3 className="font-bold text-sm text-slate-900 dark:text-slate-100">
+                  {isAm ? 'የተመዘገበው የክስተቱ ቦታ እና ካርታ' : 'Reported Incident Location & Map'}
+                </h3>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {[report.specificLocation, report.woreda, report.zone, report.region].some(Boolean) && (
+                  <a
+                    href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+                      [report.specificLocation, report.woreda, report.zone, report.region, 'Ethiopia']
+                        .filter(Boolean)
+                        .join(', ')
+                    )}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition-colors"
+                  >
+                    <MapPin className="w-3.5 h-3.5" />
+                    <span>{isAm ? 'የክስተቱን ቦታ ካርታ ላይ ክፈት' : 'Incident Location on Map'}</span>
+                  </a>
+                )}
+
+                {report.gpsCoordinates ? (
+                  <a
+                    href={`https://www.google.com/maps?q=${report.gpsCoordinates.lat},${report.gpsCoordinates.lng}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#005BAC] hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition-colors"
+                  >
+                    <Navigation className="w-3.5 h-3.5" />
+                    <span>{isAm ? 'የላኪው GPS ካርታ' : 'Sender GPS on Map'}</span>
+                    <span className="font-mono text-[10px] opacity-90">
+                      ({report.gpsCoordinates.lat}, {report.gpsCoordinates.lng})
+                    </span>
+                  </a>
+                ) : (
+                  <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400 bg-white dark:bg-slate-900 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700">
+                    {isAm ? 'የላኪው GPS፡ አልተጋራም' : 'Sender GPS: Not shared'}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs bg-white dark:bg-slate-900 p-3 rounded-xl border border-slate-200 dark:border-slate-700">
+              <div>
+                <span className="text-slate-400 text-[10px] uppercase font-bold block">{isAm ? 'ክልል' : 'Region'}</span>
+                <span className={`font-semibold ${report.region?.trim() ? 'text-slate-900 dark:text-slate-100' : 'text-slate-400 italic'}`}>
+                  {report.region?.trim() || (isAm ? 'አልተገለጸም' : 'Not provided')}
+                </span>
+              </div>
+              <div>
+                <span className="text-slate-400 text-[10px] uppercase font-bold block">{isAm ? 'ዞን' : 'Zone'}</span>
+                <span className={`font-semibold ${report.zone?.trim() ? 'text-slate-900 dark:text-slate-100' : 'text-slate-400 italic'}`}>
+                  {report.zone?.trim() || (isAm ? 'አልተገለጸም' : 'Not provided')}
+                </span>
+              </div>
+              <div>
+                <span className="text-slate-400 text-[10px] uppercase font-bold block">{isAm ? 'ወረዳ' : 'Woreda'}</span>
+                <span className={`font-semibold ${report.woreda?.trim() ? 'text-slate-900 dark:text-slate-100' : 'text-slate-400 italic'}`}>
+                  {report.woreda?.trim() || (isAm ? 'አልተገለጸም' : 'Not provided')}
+                </span>
+              </div>
+              <div>
+                <span className="text-slate-400 text-[10px] uppercase font-bold block">{isAm ? 'ልዩ ቦታ' : 'Specific Place'}</span>
+                <span className={`font-semibold ${report.specificLocation?.trim() ? 'text-slate-900 dark:text-slate-100' : 'text-slate-400 italic'}`}>
+                  {report.specificLocation?.trim() || (isAm ? 'አልተገለጸም' : 'Not provided')}
+                </span>
+              </div>
+            </div>
+          </div>
+
           {/* Submitter Personal Identity & Guest Location Telemetry Section */}
           <div className="bg-slate-50 dark:bg-slate-800/80 p-5 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-700 pb-3">
@@ -404,7 +482,9 @@ export const ReportReviewModal: React.FC<ReportReviewModalProps> = ({
                           <MapPin className="w-3 h-3 text-[#005BAC]" /> {isAm ? 'የተመዘገበ ወረዳ / ዞን' : 'Registered Woreda / Zone'}
                         </span>
                         <span className="font-semibold text-slate-800 dark:text-slate-200 block">
-                          {report.citizenWoreda || report.woreda || 'Bahir Dar Zuria'}, {report.zone}
+                          {[report.woreda?.trim() || report.citizenWoreda?.trim(), report.zone?.trim()]
+                            .filter(Boolean)
+                            .join(', ') || (isAm ? 'አልተገለጸም' : 'Not provided')}
                         </span>
                       </div>
 
@@ -412,8 +492,8 @@ export const ReportReviewModal: React.FC<ReportReviewModalProps> = ({
                         <span className="text-slate-400 text-[10px] uppercase font-bold flex items-center gap-1">
                           <Home className="w-3 h-3 text-[#005BAC]" /> {isAm ? 'የመኖሪያ አድራሻ' : 'Saved Residence'}
                         </span>
-                        <span className="font-semibold text-slate-800 dark:text-slate-200 block">
-                          {report.citizenAddress || 'Kebele 14, Near Tana Lake, House #402'}
+                        <span className={`font-semibold block ${report.citizenAddress?.trim() ? 'text-slate-800 dark:text-slate-200' : 'text-slate-400 dark:text-slate-500 italic'}`}>
+                          {report.citizenAddress?.trim() || (isAm ? 'አልተገለጸም' : 'Not provided')}
                         </span>
                       </div>
 
@@ -421,8 +501,8 @@ export const ReportReviewModal: React.FC<ReportReviewModalProps> = ({
                         <span className="text-slate-400 text-[10px] uppercase font-bold flex items-center gap-1">
                           <Calendar className="w-3 h-3 text-[#005BAC]" /> {isAm ? 'የተመዘገበበት ቀን' : 'Account Registered Date'}
                         </span>
-                        <span className="font-mono text-slate-700 dark:text-slate-300 block">
-                          {report.registeredDate || '2025-11-10'}
+                        <span className={`font-mono block ${report.registeredDate?.trim() ? 'text-slate-700 dark:text-slate-300' : 'text-slate-400 dark:text-slate-500 italic'}`}>
+                          {report.registeredDate?.trim() || (isAm ? 'አልተገለጸም' : 'Not provided')}
                         </span>
                       </div>
                     </div>
@@ -514,17 +594,34 @@ export const ReportReviewModal: React.FC<ReportReviewModalProps> = ({
                         ? `${report.gpsCoordinates.lat}° N, ${report.gpsCoordinates.lng}° E`
                         : isAm ? 'አልተጋራም' : 'Not shared'}
                     </span>
-                    {report.gpsCoordinates && (
-                      <a
-                        href={`https://www.google.com/maps?q=${report.gpsCoordinates.lat},${report.gpsCoordinates.lng}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-[11px] font-bold text-[#005BAC] dark:text-blue-400 hover:underline mt-0.5"
-                      >
-                        <MapPin className="w-3 h-3" />
-                        <span>{isAm ? 'Google Maps ላይ ክፈት' : 'Open in Google Maps'}</span>
-                      </a>
-                    )}
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-0.5">
+                      {report.gpsCoordinates && (
+                        <a
+                          href={`https://www.google.com/maps?q=${report.gpsCoordinates.lat},${report.gpsCoordinates.lng}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-[11px] font-bold text-[#005BAC] dark:text-blue-400 hover:underline"
+                        >
+                          <MapPin className="w-3 h-3" />
+                          <span>{isAm ? 'የላኪው GPS ካርታ' : 'Sender GPS on Map'}</span>
+                        </a>
+                      )}
+                      {[report.specificLocation, report.woreda, report.zone, report.region].some(Boolean) && (
+                        <a
+                          href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+                            [report.specificLocation, report.woreda, report.zone, report.region, 'Ethiopia']
+                              .filter(Boolean)
+                              .join(', ')
+                          )}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 hover:underline"
+                        >
+                          <MapPin className="w-3 h-3" />
+                          <span>{isAm ? 'የክስተቱን ቦታ ካርታ ላይ ክፈት' : 'Incident Location on Map'}</span>
+                        </a>
+                      )}
+                    </div>
                   </div>
 
                   <div className="space-y-0.5">
