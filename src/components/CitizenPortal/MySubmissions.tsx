@@ -52,23 +52,23 @@ export const MySubmissions: React.FC<MySubmissionsProps> = ({
     setTimeout(() => setCopiedId(null), 2000);
   };
 
-  // Filter citizen's own submissions accurately with permanent local cache fallback
+  // Filter strictly to the currently logged-in citizen's own submissions only
   const citizenReports = useMemo(() => {
-    let locallyStoredCodes: string[] = [];
+    const currentId = currentUser?.id?.trim().toLowerCase() || '';
+    const isGuestSession = !currentId || currentId.startsWith('guest');
+
+    let userStoredCodes: string[] = [];
     let localReportObjects: ReportItem[] = [];
     try {
-      const globalCodes = JSON.parse(localStorage.getItem('ameco_submitted_report_ids') || '[]');
-      const userCodes = currentUser?.id
-        ? JSON.parse(localStorage.getItem(`ameco_submissions_${currentUser.id}`) || '[]')
-        : [];
-      locallyStoredCodes = Array.from(new Set([...globalCodes, ...userCodes]));
+      const storageKey = isGuestSession ? 'ameco_submitted_report_ids' : `ameco_submissions_${currentUser!.id}`;
+      userStoredCodes = JSON.parse(localStorage.getItem(storageKey) || '[]');
       localReportObjects = JSON.parse(localStorage.getItem('ameco_local_reports') || '[]');
     } catch {
-      locallyStoredCodes = [];
+      userStoredCodes = [];
       localReportObjects = [];
     }
 
-    // Combine state reports with local storage reports to ensure permanent persistence
+    // Combine state reports with local storage reports to preserve offline/new submissions
     const reportMap = new Map<string, ReportItem>();
     reports.forEach((r) => reportMap.set(r.id, r));
     localReportObjects.forEach((lr) => {
@@ -80,36 +80,53 @@ export const MySubmissions: React.FC<MySubmissionsProps> = ({
     const allCombined = Array.from(reportMap.values());
 
     return allCombined.filter((r) => {
-      // 1. Direct citizen ID match (case-insensitive)
-      if (r.citizenId && currentUser?.id && r.citizenId.toLowerCase() === currentUser.id.toLowerCase()) {
-        return true;
+      const reportCitizenId = r.citizenId?.trim().toLowerCase() || '';
+      const reportSubmitterId = ((r as any).submitterId || '').trim().toLowerCase();
+
+      // Logged-in Citizen: strictly only their OWN submitted reports (never other citizens or guests)
+      if (!isGuestSession) {
+        // 1. Direct citizen ID match
+        if (reportCitizenId && reportCitizenId === currentId) {
+          return true;
+        }
+        // 2. Direct submitter ID match
+        if (reportSubmitterId && reportSubmitterId === currentId) {
+          return true;
+        }
+        // If the report explicitly belongs to another citizen or to a guest, never show it
+        if (reportCitizenId && reportCitizenId !== currentId) {
+          return false;
+        }
+        if (reportSubmitterId && reportSubmitterId !== currentId) {
+          return false;
+        }
+        // 3. Fallback only for legacy records missing citizenId: email / phone / user-scoped list
+        if (
+          currentUser?.email &&
+          r.citizenEmail &&
+          r.citizenEmail.trim().toLowerCase() === currentUser.email.trim().toLowerCase()
+        ) {
+          return true;
+        }
+        const userPhoneClean = (currentUser?.phone || currentUser?.phoneNumber || '').replace(/\D/g, '');
+        const reportPhoneClean = (r.citizenPhone || '').replace(/\D/g, '');
+        if (userPhoneClean && reportPhoneClean && userPhoneClean.length >= 7 && userPhoneClean === reportPhoneClean) {
+          return true;
+        }
+        if (r.trackingCode && userStoredCodes.includes(r.trackingCode)) {
+          return true;
+        }
+        if (r.id && userStoredCodes.includes(r.id)) {
+          return true;
+        }
+        return false;
       }
-      // 2. Submitter ID match
-      if ((r as any).submitterId && currentUser?.id && (r as any).submitterId === currentUser.id) {
-        return true;
-      }
-      // 3. Email match (for registered citizens)
-      if (
-        currentUser?.email &&
-        r.citizenEmail &&
-        r.citizenEmail.trim().toLowerCase() === currentUser.email.trim().toLowerCase()
-      ) {
-        return true;
-      }
-      // 4. Phone match (for registered citizens)
-      const userPhoneClean = (currentUser?.phone || currentUser?.phoneNumber || '').replace(/\D/g, '');
-      const reportPhoneClean = (r.citizenPhone || '').replace(/\D/g, '');
-      if (userPhoneClean && reportPhoneClean && userPhoneClean.length >= 7 && userPhoneClean === reportPhoneClean) {
-        return true;
-      }
-      // 5. If this submission was created in this browser session or linked by Report ID / tracking code
-      if (r.trackingCode && locallyStoredCodes.includes(r.trackingCode)) {
-        return true;
-      }
-      if (r.id && locallyStoredCodes.includes(r.id)) {
-        return true;
-      }
-      return false;
+
+      // Guest session: only reports created in this guest browser session
+      return Boolean(
+        (r.trackingCode && userStoredCodes.includes(r.trackingCode)) ||
+          (r.id && userStoredCodes.includes(r.id))
+      );
     });
   }, [reports, currentUser]);
 

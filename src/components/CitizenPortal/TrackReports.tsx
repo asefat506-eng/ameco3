@@ -66,19 +66,19 @@ export const TrackReports: React.FC<TrackReportsProps> = ({
   // Chat message input for the currently tracked report
   const [chatInput, setChatInput] = useState('');
 
-  // Permanent submissions filtered for this user/session
+  // Permanent submissions strictly scoped to this citizen (or guest session)
   const citizenReports = useMemo(() => {
-    let locallyStoredCodes: string[] = [];
+    const currentId = currentUser?.id?.trim().toLowerCase() || '';
+    const isGuestSession = !currentId || currentId.startsWith('guest') || Boolean(isGuest);
+
+    let userStoredCodes: string[] = [];
     let localReportObjects: ReportItem[] = [];
     try {
-      const globalCodes = JSON.parse(localStorage.getItem('ameco_submitted_report_ids') || '[]');
-      const userCodes = currentUser?.id
-        ? JSON.parse(localStorage.getItem(`ameco_submissions_${currentUser.id}`) || '[]')
-        : [];
-      locallyStoredCodes = Array.from(new Set([...globalCodes, ...userCodes]));
+      const storageKey = isGuestSession ? 'ameco_submitted_report_ids' : `ameco_submissions_${currentUser!.id}`;
+      userStoredCodes = JSON.parse(localStorage.getItem(storageKey) || '[]');
       localReportObjects = JSON.parse(localStorage.getItem('ameco_local_reports') || '[]');
     } catch {
-      locallyStoredCodes = [];
+      userStoredCodes = [];
       localReportObjects = [];
     }
 
@@ -93,13 +93,34 @@ export const TrackReports: React.FC<TrackReportsProps> = ({
     const allCombined = Array.from(reportMap.values());
 
     return allCombined.filter((r) => {
-      if (r.citizenId && currentUser?.id && r.citizenId.toLowerCase() === currentUser.id.toLowerCase()) return true;
-      if (currentUser?.email && r.citizenEmail && r.citizenEmail.trim().toLowerCase() === currentUser.email.trim().toLowerCase()) return true;
-      if (r.trackingCode && locallyStoredCodes.includes(r.trackingCode)) return true;
-      if (r.id && locallyStoredCodes.includes(r.id)) return true;
-      return false;
+      const reportCitizenId = r.citizenId?.trim().toLowerCase() || '';
+      const reportSubmitterId = ((r as any).submitterId || '').trim().toLowerCase();
+
+      // Logged-in Citizen: strictly only their OWN submitted reports
+      if (!isGuestSession) {
+        if (reportCitizenId && reportCitizenId === currentId) return true;
+        if (reportSubmitterId && reportSubmitterId === currentId) return true;
+        if (reportCitizenId && reportCitizenId !== currentId) return false;
+        if (reportSubmitterId && reportSubmitterId !== currentId) return false;
+        if (
+          currentUser?.email &&
+          r.citizenEmail &&
+          r.citizenEmail.trim().toLowerCase() === currentUser.email.trim().toLowerCase()
+        ) {
+          return true;
+        }
+        if (r.trackingCode && userStoredCodes.includes(r.trackingCode)) return true;
+        if (r.id && userStoredCodes.includes(r.id)) return true;
+        return false;
+      }
+
+      // Guest session: only reports created in this guest browser session
+      return Boolean(
+        (r.trackingCode && userStoredCodes.includes(r.trackingCode)) ||
+          (r.id && userStoredCodes.includes(r.id))
+      );
     });
-  }, [reports, currentUser]);
+  }, [reports, currentUser, isGuest]);
 
   // Messages for active tracked report (exclude internal Institution/Publisher/Admin chats)
   const activeMessages = useMemo(() => {
@@ -231,7 +252,8 @@ export const TrackReports: React.FC<TrackReportsProps> = ({
       }
 
       const allSearchable = [...reports, ...localReportObjects];
-      const matched = allSearchable.find((r) => {
+      const isLoggedInCitizen = Boolean(currentUser?.id && !isGuest && !currentUser.id.startsWith('GUEST-'));
+      const matched = (isLoggedInCitizen ? citizenReports : allSearchable).find((r) => {
         return (
           (r.id && r.id.trim().toUpperCase() === cleanId) ||
           (r.trackingCode && r.trackingCode.trim().toUpperCase() === cleanId)
@@ -243,6 +265,24 @@ export const TrackReports: React.FC<TrackReportsProps> = ({
         setReportIdInput(matched.id);
         setIsLoading(false);
         return;
+      }
+
+      if (isLoggedInCitizen) {
+        const belongsToOther = allSearchable.some(
+          (r) =>
+            (r.id && r.id.trim().toUpperCase() === cleanId) ||
+            (r.trackingCode && r.trackingCode.trim().toUpperCase() === cleanId)
+        );
+        if (belongsToOther) {
+          setTrackedReport(null);
+          setErrorMessage(
+            language === 'am'
+              ? `ሪፖርት መለያ "${cleanId}" የእርስዎ አካውንት አይደለም። እርስዎ የራስዎን ሪፖርቶች ብቻ መከታተል ይችላሉ።`
+              : `Report ID "${cleanId}" does not belong to your account. You can only track your own submissions.`
+          );
+          setIsLoading(false);
+          return;
+        }
       }
 
       // 2. Try server-side lookup
@@ -262,6 +302,21 @@ export const TrackReports: React.FC<TrackReportsProps> = ({
       if (response.ok) {
         const result = await response.json();
         if (result.success && result.tip) {
+          const tipCitizenId = (result.tip.citizenId || '').trim().toLowerCase();
+          if (
+            isLoggedInCitizen &&
+            tipCitizenId &&
+            tipCitizenId !== currentUser.id.trim().toLowerCase()
+          ) {
+            setTrackedReport(null);
+            setErrorMessage(
+              language === 'am'
+                ? `ሪፖርት መለያ "${cleanId}" የእርስዎ አካውንት አይደለም። እርስዎ የራስዎን ሪፖርቶች ብቻ መከታተል ይችላሉ።`
+                : `Report ID "${cleanId}" does not belong to your account. You can only track your own submissions.`
+            );
+            setIsLoading(false);
+            return;
+          }
           setTrackedReport(result.tip);
           setReportIdInput(result.tip.id);
           setIsLoading(false);
